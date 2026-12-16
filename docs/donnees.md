@@ -1,0 +1,81 @@
+# Les données
+
+Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui exclut son contenu.
+
+| Dossier | Contenu | Utilisé par l'entraînement |
+|---|---|---|
+| `data/scam` | Images de scam | Oui |
+| `data/legit` | Images normales | Oui |
+| `data/inbox` | Images à scanner et à classer | Non |
+| `data/scam/db` | Base communautaire complète | Non |
+| `data/scam/db-unique` | La même, sans quasi-doublons | Seulement avec `--db` |
+
+## Le dossier inbox
+
+`pnpm inbox` surveille `data/inbox` et traite aussi les images déjà présentes au démarrage.
+
+### Comment le nom est lu
+
+Le nom doit contenir le mot `scam` (ou `scams`), ou bien `legit` (ou `légitime`). Les majuscules et les accents ne comptent pas, et le mot doit être séparé des autres lettres : `scam01.png` et `Mon_Scam.png` marchent, pas `scammer.png`.
+
+L'image est scannée sans être classée si le nom :
+
+- ne contient aucun de ces mots ;
+- contient les deux (`scam_legit.png`) ;
+- contient une négation : `pas`, `non`, `not` ou `no` (`pas-scam.png`).
+
+Il suffit alors de la renommer, elle est aussitôt reprise.
+
+### Ce qui se passe ensuite
+
+- **Image classée** : elle est déplacée et renommée d'après son empreinte SHA-256. Son ancien nom, sa catégorie et son score sont ajoutés à `data/inbox/journal.jsonl`.
+- **Désaccord** : si le score contredit le nom, c'est le nom qui l'emporte, avec un avertissement. Vérifie ces images : soit le nom est faux, soit c'est un cas que le modèle doit apprendre.
+- **Doublon** : si le même fichier est déjà dans `data/scam` ou `data/legit`, rien n'est ajouté et l'image reste dans l'inbox. Seules les copies exactes sont repérées : une version recompressée ou redimensionnée sera ajoutée.
+- **Image illisible** : elle reste dans l'inbox, avec un message d'erreur.
+
+Pour corriger une erreur de classement, déplace le fichier entre `data/scam` et `data/legit`, puis relance `pnpm inbox`.
+
+L'ajout d'une image ne réentraîne pas le modèle. Lance `pnpm train` après en avoir ajouté plusieurs, puis relance `pnpm inbox`, qui garde l'ancien modèle en mémoire.
+
+## La base communautaire
+
+C'est une base PostgreSQL d'images de scam, accessible en lecture seule. Le projet n'y écrit jamais.
+
+### Télécharger
+
+Crée un fichier `.env.db` à la racine, avec les accès fournis par DJJEWL. Git l'ignore.
+
+```
+DB_HOST=...
+DB_PASSWORD=...
+```
+
+Écris les valeurs telles quelles, même si elles contiennent des caractères spéciaux. Puis :
+
+```sh
+uv run scripts/download_scams.py
+```
+
+En décembre 2026, la base contenait 26 642 images, soit 6,3 Go et plusieurs heures de téléchargement. Le script peut être interrompu et relancé : il ne demande que les images manquantes. Chaque image est comparée à son empreinte SHA-256 avant d'être enregistrée. `--limit 50` permet de faire un essai.
+
+La connexion constatée n'est pas chiffrée.
+
+### Retirer les quasi-doublons
+
+```sh
+uv run scripts/dedupe_scams.py
+```
+
+Beaucoup d'images ne diffèrent que par un montant, un nom de site ou la compression. Le script les regroupe par ressemblance visuelle et garde la plus grande de chaque groupe : 1 110 images sur 26 641 lisibles. Compte une dizaine de minutes.
+
+- Les images de `db-unique` sont des liens physiques vers celles de `db`. Elles ne prennent pas de place en plus, mais en modifier une modifie aussi l'original.
+- `db-unique` est vidé et recréé à chaque lancement : n'y range rien.
+- `data/scam/db-groups.json` donne les doublons de chaque image gardée.
+- `--threshold` règle la tolérance (24 par défaut, sur 256). Plus il est haut, plus les groupes sont larges.
+
+### Règles d'utilisation
+
+- Ne pas surcharger la base : DJJEWL bloque les IP qui en abusent. Le script utilise une seule connexion et de petits lots espacés ; évite de le lancer en boucle.
+- Ne pas présenter la base comme la sienne.
+- S'en servir pour la modération de communautés Discord.
+- Signaler à DJJEWL les scams qui n'y sont pas encore.
