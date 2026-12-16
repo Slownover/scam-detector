@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "build": "tsc",
+    "train": "tsc && node dist/train.js",
+    "inbox": "tsc && node dist/watch.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
