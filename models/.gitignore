@@ -1,6 +1,7 @@
-# Seuls les poids du modèle sont partagés. Les autres fichiers restent locaux :
+# Seuls les poids et les empreintes sont partagés. Les autres fichiers restent locaux :
 # certains contiennent des noms d'images.
 *
 !.gitignore
 !README.md
 !scam-classifier.json
+!known-scams.json
