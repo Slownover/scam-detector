@@ -2,18 +2,18 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy>=2", "pillow>=11", "scipy>=1.14"]
 # ///
-"""Garde une image par groupe de quasi-doublons de data/scam/db.
+"""Ne garde qu'une image par groupe de quasi-doublons dans data/community/images.
 
     uv run scripts/dedupe_scams.py [--threshold 24]
 
-Les originaux ne sont pas modifiés. data/scam/db-unique est recréé à chaque
-lancement avec des liens physiques (aucun espace disque supplémentaire), et
-data/scam/db-groups.json liste les doublons de chaque image gardée.
+Les quasi-doublons et les images illisibles sont SUPPRIMÉS. Leurs noms sont
+notés dans data/community/index.json, pour que download_scams.py ne les reprenne
+pas. Seules les images absentes de l'index sont triées : celles déjà gardées
+le restent.
 """
 
 import argparse
 import json
-import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -21,10 +21,9 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.fft import dctn
 
-SCAM = Path(__file__).resolve().parent.parent / "data" / "scam"
-SOURCE = SCAM / "db"
-UNIQUE = SCAM / "db-unique"
-GROUPS = SCAM / "db-groups.json"
+COMMUNITY = Path(__file__).resolve().parent.parent / "data" / "community"
+IMAGES = COMMUNITY / "images"
+INDEX = COMMUNITY / "index.json"
 EXTENSIONS = {".jpg", ".png", ".webp"}
 
 
@@ -52,42 +51,55 @@ def main() -> None:
     parser.add_argument("--threshold", type=int, default=24, help="bits différents, sur 256")
     args = parser.parse_args()
 
-    files = sorted(p for p in SOURCE.iterdir() if p.suffix in EXTENSIONS)
+    index = {"groups": {}, "unreadable": []}
+    if INDEX.exists():
+        index = json.loads(INDEX.read_text(encoding="utf-8"))
+    groups: dict[str, list[str]] = index["groups"]
+    unreadable: list[str] = index["unreadable"]
+
+    files = sorted(p for p in IMAGES.iterdir() if p.suffix in EXTENSIONS)
     with ProcessPoolExecutor() as pool:
         results = list(pool.map(fingerprint, files, chunksize=64))
 
     items = []
+    to_delete: list[str] = []
     for path, (pixels, bits, error) in zip(files, results):
-        if error:
-            print(f"Illisible, ignorée : {path.name} {error}")
-        else:
-            items.append((pixels, path.name, bits))
+        if error is None:
+            items.append((path.name not in groups, -pixels, path.name, bits))
+        elif path.name not in groups:
+            print(f"Illisible : {path.name} {error}")
+            unreadable.append(path.name)
+            to_delete.append(path.name)
 
-    # Les plus grandes d'abord : elles représentent leur groupe. Chaque image est
-    # comparée aux représentants, pas aux membres, pour éviter l'effet de chaîne.
-    items.sort(key=lambda item: (-item[0], item[1]))
-    leaders = np.empty((len(items), 4), np.uint64)
-    names: list[str] = []
-    groups: dict[str, list[str]] = {}
-    for _, name, bits in items:
-        if names:
-            distances = np.bitwise_count(leaders[: len(names)] ^ bits).sum(axis=1)
+    # D'abord les images déjà gardées, puis les nouvelles de la plus grande à la
+    # plus petite. Chacune est comparée aux images gardées, pas aux doublons,
+    # pour éviter l'effet de chaîne.
+    items.sort(key=lambda item: item[:3])
+    hashes = np.empty((len(items), 4), np.uint64)
+    kept: list[str] = []
+    new = 0
+    for is_new, _, name, bits in items:
+        new += is_new
+        if is_new and kept:
+            distances = np.bitwise_count(hashes[: len(kept)] ^ bits).sum(axis=1)
             nearest = int(distances.argmin())
             if distances[nearest] <= args.threshold:
-                groups[names[nearest]].append(name)
+                groups[kept[nearest]].append(name)
+                to_delete.append(name)
                 continue
-        leaders[len(names)] = bits
-        names.append(name)
-        groups[name] = []
+        hashes[len(kept)] = bits
+        kept.append(name)
+        groups.setdefault(name, [])
 
-    UNIQUE.mkdir(exist_ok=True)
-    for old in UNIQUE.iterdir():
-        old.unlink()
-    for name in names:
-        os.link(SOURCE / name, UNIQUE / name)
-    ordered = dict(sorted(groups.items(), key=lambda g: -len(g[1])))
-    GROUPS.write_text(json.dumps(ordered, indent=1), encoding="utf-8")
-    print(f"{len(items)} images -> {len(names)} uniques dans {UNIQUE}")
+    # L'index est écrit avant toute suppression : rien n'est perdu sans trace
+    index["groups"] = dict(sorted(groups.items(), key=lambda g: -len(g[1])))
+    temporary = INDEX.with_suffix(".tmp")
+    temporary.write_text(json.dumps(index, indent=1), encoding="utf-8")
+    temporary.replace(INDEX)
+    for name in to_delete:
+        (IMAGES / name).unlink()
+
+    print(f"{new} nouvelles images, {len(to_delete)} supprimées, {len(kept)} gardées")
 
 
 if __name__ == "__main__":

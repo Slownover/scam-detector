@@ -21,7 +21,7 @@ const DUPLICATE_SIMILARITY = 0.9;
 // --db : ajoute les scams de la base communautaire (scripts/dedupe_scams.py).
 // Le modèle va dans un fichier séparé, pour comparer sans écraser l'actuel.
 const USE_DB = process.argv.includes("--db");
-const DB_FOLDER = "./data/scam/db-unique";
+const DB_FOLDER = "./data/community/images";
 const OUTPUT_PATH = USE_DB
   ? path.join(path.dirname(MODEL_PATH), "scam-classifier-db.json")
   : MODEL_PATH;

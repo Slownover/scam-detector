@@ -6,12 +6,14 @@
 
     uv run scripts/download_scams.py [--limit N]
 
-Relançable : seules les images absentes du dossier local sont demandées.
+Relançable : ne demande ni les images déjà présentes, ni les quasi-doublons
+déjà écartés par dedupe_scams.py (data/community/index.json).
 Une seule connexion et de petits lots espacés, pour ménager le serveur.
 """
 
 import argparse
 import hashlib
+import json
 import re
 import time
 from pathlib import Path
@@ -19,8 +21,8 @@ from pathlib import Path
 import psycopg
 
 ROOT = Path(__file__).resolve().parent.parent
-# Sous-dossier ignoré par Git et par train.ts, qui ne lit que data/scam/*
-OUT = ROOT / "data" / "scam" / "db"
+OUT = ROOT / "data" / "community" / "images"
+INDEX = ROOT / "data" / "community" / "index.json"
 BATCH = 40
 PAUSE = 0.2
 # Attentes (s) avant reconnexion ; abandon après la dernière
@@ -87,6 +89,17 @@ def fetch(conn, env, ids):
             time.sleep(delay)
 
 
+def already_seen() -> set[str]:
+    """SHA-256 des images présentes ou déjà écartées."""
+    names = [p.name for p in OUT.iterdir() if p.suffix != ".part"]
+    if INDEX.exists():
+        index = json.loads(INDEX.read_text(encoding="utf-8"))
+        names += index["unreadable"]
+        for kept, duplicates in index["groups"].items():
+            names += [kept, *duplicates]
+    return {Path(name).stem for name in names}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, help="nombre maximal d'images")
@@ -94,7 +107,7 @@ def main() -> None:
 
     env = load_env(ROOT / ".env.db")
     OUT.mkdir(parents=True, exist_ok=True)
-    have = {p.stem for p in OUT.iterdir() if p.suffix != ".part"}
+    have = already_seen()
 
     saved = size = 0
     skipped: list[str] = []
