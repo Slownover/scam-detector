@@ -16,7 +16,7 @@ pnpm train
 
 La commande fait une validation croisée, affiche les erreurs, puis entraîne le modèle final sur toutes les images. Le modèle précédent est **remplacé**. Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
 
-Pendant la validation croisée, chaque image est jugée par un modèle qui ne l'a pas vue. Les images très proches restent dans le même paquet, sinon le résultat serait trop optimiste. Les deux catégories pèsent autant l'une que l'autre, même si leurs nombres d'images diffèrent.
+Pendant la validation croisée, chaque image est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste, et les paquets ont à peu près la même taille. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire. Les deux catégories pèsent autant l'une que l'autre, même si leurs nombres d'images diffèrent.
 
 ## Faut-il entraîner avec la base communautaire ?
 

@@ -16,7 +16,8 @@ import {
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const FOLDS = 5;
-const DUPLICATE_SIMILARITY = 0.9;
+// Plus bas, des images juste ressemblantes s'enchaînent en groupes énormes
+const DUPLICATE_SIMILARITY = 0.95;
 
 // --db : ajoute les scams de la base communautaire (scripts/dedupe_scams.py).
 // Le modèle va dans un fichier séparé, pour comparer sans écraser l'actuel.
@@ -113,11 +114,21 @@ function assignFolds(samples: Sample[]): number[] {
     }
   }
 
+  // Équilibre chaque classe : les plus gros groupes d'abord, chacun dans le
+  // paquet le moins rempli
   const foldOf = new Map<number, number>();
-  const next = [0, 0];
-  samples.forEach((s, i) => {
-    if (!foldOf.has(group[i]!)) foldOf.set(group[i]!, next[s.y]!++ % FOLDS);
-  });
+  for (const y of [0, 1]) {
+    const sizes = new Map<number, number>();
+    samples.forEach((s, i) => {
+      if (s.y === y) sizes.set(group[i]!, (sizes.get(group[i]!) ?? 0) + 1);
+    });
+    const load = new Array<number>(FOLDS).fill(0);
+    for (const [g, size] of [...sizes].sort((a, b) => b[1] - a[1])) {
+      const fold = load.indexOf(Math.min(...load));
+      foldOf.set(g, fold);
+      load[fold]! += size;
+    }
+  }
   return group.map((g) => foldOf.get(g)!);
 }
 
