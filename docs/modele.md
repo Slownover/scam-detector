@@ -2,11 +2,39 @@
 
 ## Fonctionnement
 
-1. **Préparation** : l'image entière est réduite à 224 × 224 pixels, avec des marges grises pour ne rien couper.
-2. **Description** : DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
-3. **Décision** : une régression logistique transforme ce vecteur en score de 0 (normale) à 1 (scam).
+1. **Scams connus** : l'image est comparée aux [empreintes](#les-scams-connus) des scams déjà répertoriés. Si c'est une copie, le score vaut 1 et l'analyse s'arrête là.
+2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone.
+3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
+4. **Décision** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
 
-Seule la troisième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko. Le seuil de décision, 0,5, est la constante `SCAM_THRESHOLD` de [src/utils.ts](../src/utils.ts).
+Seule la quatrième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko.
+
+Sur un petit processeur (Intel N100), analyser une image prend une à deux secondes, et reconnaître un scam connu moins d'une demi-seconde.
+
+## Choisir le seuil
+
+Par défaut, une image est un scam au-dessus de 0,8 (constante `SCAM_THRESHOLD` de [src/utils.ts](../src/utils.ts)). Tu peux choisir un autre seuil selon ce que tu fais du résultat :
+
+| Seuil | Images normales signalées (sur 467) | Scams ratés (sur 135) |
+|---|---|---|
+| 0,50 | 15 | 3 |
+| 0,70 | 5 | 4 |
+| **0,80** | **3** | **4** |
+| 0,90 | 3 | 6 |
+| 0,95 | 1 | 7 |
+
+- **Pour alerter des modérateurs**, 0,7 ou 0,8 convient.
+- **Pour supprimer automatiquement**, prends plutôt 0,95, et garde une trace de ce qui est supprimé.
+
+Mesures de décembre 2026, en validation croisée et sans les empreintes. `pnpm evaluate` affiche le même tableau pour tes images de test.
+
+## Les scams connus
+
+`models/known-scams.json` contient l'empreinte visuelle de chaque scam de `data/scam`, `data/test/scam` et de la base communautaire. Deux copies d'une même image ont presque la même empreinte, même redimensionnées, recompressées, éclaircies ou entourées de bandes.
+
+Les empreintes ne reconnaissent pas un scam nouveau, ni une copie nettement recadrée : le modèle prend alors le relais. Mets la liste à jour avec `pnpm fingerprints` après avoir ajouté des scams.
+
+Une image est une copie si au plus 32 bits sur 256 diffèrent. Aucune des 507 images normales n'est confondue avec un scam connu : la plus proche est à 60 bits.
 
 ## Entraînement
 
@@ -14,13 +42,34 @@ Seule la troisième étape est entraînée ici. C'est pourquoi quelques centaine
 pnpm train
 ```
 
-La commande fait une validation croisée, affiche les erreurs, puis entraîne le modèle final sur toutes les images. Le modèle précédent est **remplacé**. Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
+La commande évalue la méthode, entraîne un nouveau modèle, puis le compare à l'ancien :
 
-Pendant la validation croisée, chaque image est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste, et les paquets ont à peu près la même taille. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire. Les deux catégories pèsent autant l'une que l'autre, même si leurs nombres d'images diffèrent.
+1. **Validation croisée** : chaque image de `data/scam` et `data/legit` est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire.
+2. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, l'ancien est gardé. `pnpm train --force` le remplace quand même.
+
+Chaque image est évaluée dans trois situations : nue, entourée de bandes, et placée dans une fausse capture de téléphone. Le modèle apprend aussi des versions de ce genre, mais avec d'autres décors : les captures de l'évaluation sont nouvelles pour lui.
+
+L'analyse de chaque image est gardée dans `data/.cache`. Le premier entraînement prend donc un peu plus d'une heure pour 650 images sur un petit processeur, et les suivants moins d'une minute. Tu peux supprimer ce dossier sans risque.
+
+Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
+
+### Pourquoi apprendre des versions modifiées
+
+Les images normales comptent beaucoup de captures de téléphone, les scams presque aucune. Le premier modèle en avait conclu que « vertical » voulait dire « normal » : un scam entouré de bandes noires ou vu dans une capture de téléphone n'était **jamais** détecté (143 ratés sur 143).
+
+| Scams ratés | Premier modèle | Modèle actuel |
+|---|---|---|
+| Image nue | 4 sur 143 | 4 sur 135 |
+| Avec des bandes | 143 sur 143 | 4 sur 135 |
+| Dans une capture de téléphone | 143 sur 143 | 5 sur 135 |
+
+Le modèle apprend aussi les trois carrés des images normales, car tous leurs morceaux sont normaux. Sans eux, il signalerait environ 16 images normales sur 507 au lieu de 4.
 
 ## Faut-il entraîner avec la base communautaire ?
 
-**Non.** Mesures de décembre 2026, avec 143 scams et 379 images normales, en moyenne sur 10 validations croisées :
+**Non**, et les [empreintes](#les-scams-connus) en tirent déjà l'essentiel : elles reconnaissent ces scams sans ajouter de faux positifs.
+
+Les mesures ci-dessous datent du premier modèle, en décembre 2026, avec 143 scams et 379 images normales, en moyenne sur 10 validations croisées. Elles n'ont pas été refaites avec le modèle actuel :
 
 | | Sans la base | Avec la base |
 |---|---|---|
@@ -33,18 +82,24 @@ Avec la base, le modèle rate moins de scams mais signale plus d'images normales
 
 124 des 143 scams de `data/scam` sont des copies exactes d'images de la base. Les deux modèles apprennent donc en partie la même chose.
 
-Le résultat dépend beaucoup des images normales : refais la comparaison après en avoir ajouté. `pnpm train --db` écrit dans un fichier séparé, que les autres commandes n'utilisent pas.
+Pour refaire la comparaison, `pnpm train --db` écrit dans un fichier séparé, que les autres commandes n'utilisent pas. Compte environ deux heures la première fois, sur un petit processeur.
 
 ## Partager le modèle
 
-Git ne suit que `models/scam-classifier.json` et sa [fiche](../models/README.md). Le fichier contient 384 poids et un biais, sans aucun nom d'image. Les images, le journal de l'inbox et les autres modèles restent locaux.
+Git ne suit que les poids, les empreintes et leur [fiche](../models/README.md), sans aucun nom d'image. Les images, le journal de l'inbox et les autres modèles restent locaux.
 
-Après un nouvel entraînement, il suffit de commiter ce fichier pour publier la nouvelle version.
+Pour publier une nouvelle version :
+
+1. Commite `models/scam-classifier.json` et `models/known-scams.json`, et augmente `version` dans `package.json`.
+2. Lance `pnpm pack`, qui crée `scam-detector-<version>.tgz`.
+3. Crée la version sur GitHub avec ce fichier : `gh release create v<version> scam-detector-<version>.tgz`.
+
+Le fichier `.tgz` est nécessaire : pnpm bloque par défaut la compilation des paquets installés directement depuis un dépôt Git.
 
 ## Limites connues
 
-- **Captures sombres** : la plupart des scams connus ont un fond sombre. Une page GitHub, un e-mail ou une page Discord en mode sombre peuvent être signalés à tort. C'est la principale faiblesse du modèle. Les sites courants passent bien : une seule erreur sur 105 captures en mode sombre. Mais sur 13 images normales choisies parce qu'elles sont difficiles, il en signale 7 ou 8 à tort quand il ne les a pas vues à l'entraînement. Le meilleur remède est d'ajouter ce genre d'images à `data/legit`, [à la main ou automatiquement](donnees.md#captures-automatiques).
-- **Scam entouré de marges** : une capture de téléphone avec de grandes bandes noires peut passer inaperçue, car le scam n'occupe qu'une partie de l'image.
-- **Nouveaux types de scams** : le modèle reconnaît ce qui ressemble aux exemples connus. Une arnaque très différente peut lui échapper.
+- **Captures sombres** : la plupart des scams connus ont un fond sombre. Une page ou une conversation en mode sombre peut être signalée à tort, même si c'est devenu rare : aucune des 40 images de test, dont 6 choisies parce qu'elles sont difficiles. Le meilleur remède est d'ajouter ce genre d'images à `data/legit`, [à la main ou automatiquement](donnees.md#captures-automatiques).
+- **Petit scam dans une grande image** : une capture d'écran de PC où le scam n'occupe qu'un coin peut passer inaperçue. Seules les captures de téléphone ont été testées, et elles étaient simulées.
+- **Nouveaux types de scams** : le modèle reconnaît ce qui ressemble aux exemples connus. Une arnaque très différente peut lui échapper : il rate 2 ou 3 des 8 scams de test, choisis parmi ceux qui ne ressemblent à aucun autre.
 
 Le score est une aide à la modération. Garde une vérification humaine avant de sanctionner quelqu'un.

@@ -6,9 +6,18 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 |---|---|---|
 | `data/scam` | Images de scam | Oui |
 | `data/legit` | Images normales | Oui |
+| `data/test/scam` et `data/test/legit` | Images réservées à l'évaluation | Jamais |
 | `data/inbox` | Images à scanner et à classer | Non |
 | `data/inbox/skipped` | Images déjà bien reconnues, mises de côté | Non |
 | `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
+
+## Les images de test
+
+`data/test` sert à comparer deux modèles honnêtement : un modèle paraît toujours bon sur les images qu'il a apprises.
+
+- N'y mets jamais une image présente dans `data/scam` ou `data/legit`, ni une copie à peine modifiée.
+- Privilégie de vraies images postées sur Discord, surtout des captures sombres : ce sont elles qui ressemblent le plus à ce que le modèle verra.
+- L'inbox n'y ajoute rien : dépose ces images à la main.
 
 ## Le dossier inbox
 
@@ -28,20 +37,22 @@ Il suffit alors de la renommer, elle est aussitôt reprise.
 
 ### Ce qui se passe ensuite
 
-Le modèle doit être sûr à 80 % de la réponse donnée par le nom. Sinon, l'image a quelque chose à lui apprendre :
+L'image n'est gardée que si le modèle se trompe ou doute. Sinon, elle n'a rien à lui apprendre :
 
 | Nom | Score | Résultat |
 |---|---|---|
-| `scam` | 0,8 ou plus | Mise de côté |
-| `scam` | moins de 0,8 | Ajoutée à `data/scam` |
-| `legit` | 0,2 ou moins | Mise de côté |
-| `legit` | plus de 0,2 | Ajoutée à `data/legit` |
+| `scam` | 0,9 ou plus | Mise de côté |
+| `scam` | moins de 0,9 | Ajoutée à `data/scam` |
+| `legit` | 0,5 ou moins | Mise de côté |
+| `legit` | plus de 0,5 | Ajoutée à `data/legit` |
+
+Le score est celui du modèle seul. Les [empreintes](modele.md#les-scams-connus) ne sont pas utilisées ici : elles cacheraient les scams que le modèle rate encore.
 
 - **Image ajoutée** : elle est déplacée et renommée d'après son empreinte SHA-256. Si le message dit « il se trompe », vérifie le nom : c'est toujours lui qui l'emporte, même s'il est faux.
 - **Image mise de côté** : elle va dans `data/inbox/skipped`. Tu peux vider ce dossier quand tu veux. Pour l'utiliser quand même, déplace-la à la main dans `data/scam` ou `data/legit`.
 - **Journal** : l'ancien nom, la catégorie, le score et la décision sont notés dans `data/inbox/journal.jsonl`.
 - **Sans modèle entraîné** : toutes les images nommées sont ajoutées.
-- **Doublon** : si le même fichier est déjà dans `data/scam` ou `data/legit`, rien n'est ajouté et l'image reste dans l'inbox. Seules les copies exactes sont repérées : une version recompressée ou redimensionnée sera ajoutée.
+- **Doublon** : si le même fichier est déjà dans `data/scam`, `data/legit` ou `data/test`, rien n'est ajouté et l'image reste dans l'inbox. Seules les copies exactes sont repérées : une version recompressée ou redimensionnée sera ajoutée.
 - **Image illisible** : elle reste dans l'inbox, avec un message d'erreur.
 
 Pour corriger une erreur de classement, déplace le fichier entre `data/scam` et `data/legit`, puis relance `pnpm inbox`.
@@ -101,6 +112,8 @@ Lance-le après chaque téléchargement. Compte une dizaine de minutes pour la b
 - `data/community/index.json` note les images écartées, pour ne pas les retélécharger. Ne le supprime pas, sauf pour tout reprendre depuis le début.
 - `--threshold` règle la tolérance (24 par défaut, sur 256). Plus il est haut, plus les groupes sont larges.
 - Le script ne touche ni à `data/scam`, ni à `data/legit`.
+
+Lance ensuite `pnpm fingerprints`, pour que le détecteur reconnaisse ces images. Compte une quinzaine de minutes pour 1 250 images sur un petit processeur.
 
 ### Règles d'utilisation
 
