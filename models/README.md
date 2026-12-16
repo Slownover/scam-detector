@@ -32,3 +32,7 @@ Le modèle sert à aider la modération de serveurs Discord. Il connaît surtout
 Il se trompe parfois, en particulier sur les captures d'écran sombres : ne sanctionne personne sur son seul avis. Les résultats mesurés et les limites sont détaillés dans [docs/modele.md](../docs/modele.md).
 
 Une grande partie des scams d'entraînement figure dans la base communautaire maintenue par **DJJEWL**.
+
+## Licence
+
+Les poids sont sous licence [Apache 2.0](../LICENSE), comme le reste du projet.

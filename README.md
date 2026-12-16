@@ -55,3 +55,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 ## Crédits
 
 La base communautaire de scams est maintenue, hébergée et payée par **DJJEWL**. Lis [ses règles](docs/donnees.md#règles-dutilisation) avant de t'en servir.
+
+## Licence
+
+Le code et les poids du modèle sont sous licence [Apache 2.0](LICENSE).
