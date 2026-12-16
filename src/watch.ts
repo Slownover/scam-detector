@@ -1,90 +1,49 @@
-import {
-  type ImageFeatureExtractionPipeline,
-  pipeline,
-} from "@huggingface/transformers";
-import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
-import sharp from "sharp";
 
-import {
-  MODEL_PATH,
-  SCAM_THRESHOLD,
-  checkPhoto,
-  prepareImage,
-} from "./utils.js";
+import { buildDetector, createEmbed } from "./detector.js";
+import { isUseful, labelFromName } from "./labels.js";
+import { MODEL_PATH, isImageFile, listImages, loadModel, sha256 } from "./utils.js";
+import { loadImage } from "./views.js";
 
 const INBOX = "./data/inbox";
 const FOLDERS = { scam: "./data/scam", legit: "./data/legit" } as const;
+const TESTS = ["./data/test/scam", "./data/test/legit"];
 const SKIPPED = path.join(INBOX, "skipped");
 const JOURNAL = path.join(INBOX, "journal.jsonl");
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
-
-// Une image n'est ajoutée que si le modèle donne moins que cette probabilité à
-// la bonne réponse : il se trompe ou il doute. Les autres ne lui apprennent rien.
-const SURE = 0.8;
 
 // Délai sans modification avant de lire un fichier : la copie doit être finie
 const SETTLE_MS = 1000;
 
-const SCAM_WORDS = new Set(["scam", "scams"]);
-const LEGIT_WORDS = new Set(["legit", "legitime"]);
-const NEGATIONS = new Set(["pas", "non", "not", "no"]);
+// Score du modèle, ou null s'il n'est pas entraîné. Lève si l'image est illisible.
+type Scan = (image: Buffer) => Promise<{ score: number; isScam: boolean } | null>;
 
-type Label = keyof typeof FOLDERS;
-
-// Sinon sharp garde le fichier ouvert et Windows refuse de le déplacer
-sharp.cache(false);
-
-function isImage(fileName: string): boolean {
-  return IMAGE_EXTENSIONS.has(path.extname(fileName).toLowerCase());
-}
-
-// « scam-01.png » -> scam, « Discord_légit.jpg » -> legit. Dans le doute (aucun
-// mot, les deux, ou une négation), null : une erreur fausserait l'entraînement.
-function labelFromName(fileName: string): Label | null {
-  const words = path
-    .parse(fileName)
-    .name.normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .split(/[^a-z]+/);
-  if (words.some((w) => NEGATIONS.has(w))) return null;
-
-  const scam = words.some((w) => SCAM_WORDS.has(w));
-  const legit = words.some((w) => LEGIT_WORDS.has(w));
-  if (scam === legit) return null;
-  return scam ? "scam" : "legit";
-}
-
-function sha256(content: Buffer): string {
-  return createHash("sha256").update(content).digest("hex");
-}
-
-// Empreinte -> chemin de chaque image déjà classée
+// Empreinte -> chemin de chaque image déjà classée, images de test comprises
 function indexDataset(): Map<string, string> {
   const known = new Map<string, string>();
-  for (const folder of Object.values(FOLDERS)) {
-    for (const file of fs.readdirSync(folder).filter(isImage)) {
-      const filePath = path.join(folder, file);
-      known.set(sha256(fs.readFileSync(filePath)), filePath);
+  for (const folder of [...Object.values(FOLDERS), ...TESTS].filter((f) => fs.existsSync(f))) {
+    for (const file of listImages(folder)) {
+      known.set(sha256(fs.readFileSync(file)), file);
     }
   }
   return known;
 }
 
-// Score du modèle, ou null s'il n'est pas entraîné. Lève si l'image est illisible.
-async function scan(
-  extractor: ImageFeatureExtractionPipeline,
-  filePath: string,
-): Promise<number | null> {
-  if (fs.existsSync(MODEL_PATH)) return checkPhoto(extractor, filePath);
-  await prepareImage(filePath);
-  return null;
+// Sans les empreintes : elles cacheraient les scams que le modèle rate encore
+async function createScan(): Promise<Scan> {
+  if (!fs.existsSync(MODEL_PATH)) {
+    console.warn("Modèle absent : toutes les images seront ajoutées, sans score.");
+    return async (image) => {
+      await loadImage(image);
+      return null;
+    };
+  }
+  const embed = await createEmbed();
+  return buildDetector({ embed, model: loadModel(), known: [] }).check;
 }
 
 async function handleImage(
-  extractor: ImageFeatureExtractionPipeline,
+  scan: Scan,
   known: Map<string, string>,
   fileName: string,
 ): Promise<void> {
@@ -92,19 +51,21 @@ async function handleImage(
   if (!fs.existsSync(source)) return; // déplacée, renommée ou supprimée
 
   const label = labelFromName(fileName);
-  const hash = sha256(fs.readFileSync(source));
+  const content = fs.readFileSync(source);
+  const hash = sha256(content);
 
   const existing = known.get(hash);
   if (existing) {
-    const conflict = label !== null && !existing.startsWith(path.normalize(FOLDERS[label]));
+    const conflict = label !== null && path.basename(path.dirname(existing)) !== label;
     console.log(
       `${conflict ? "⚠️  conflit" : "♻️  doublon"} : ${fileName} est déjà classée dans ${existing}, rien n'est ajouté`,
     );
     return;
   }
 
-  const score = await scan(extractor, source);
-  const guess = score === null ? null : score > SCAM_THRESHOLD ? "scam" : "legit";
+  const result = await scan(content);
+  const score = result?.score ?? null;
+  const guess = result === null ? null : result.isScam ? "scam" : "legit";
   const verdict =
     score === null ? "pas de score" : `score ${score.toFixed(4)} (${guess})`;
 
@@ -115,11 +76,7 @@ async function handleImage(
     return;
   }
 
-  // Probabilité donnée par le modèle à la réponse indiquée par le nom
-  const confidence =
-    score === null ? null : label === "scam" ? score : 1 - score;
-  const added = confidence === null || confidence < SURE;
-
+  const added = score === null || isUseful(label, score);
   const { name, ext } = path.parse(fileName);
   const target = added
     ? path.join(FOLDERS[label], hash + ext.toLowerCase())
@@ -153,15 +110,7 @@ async function main(): Promise<void> {
   for (const folder of [INBOX, SKIPPED, ...Object.values(FOLDERS)]) {
     fs.mkdirSync(folder, { recursive: true });
   }
-  if (!fs.existsSync(MODEL_PATH)) {
-    console.warn("Modèle absent : toutes les images seront ajoutées, sans score.");
-  }
-
-  const extractor = await pipeline(
-    "image-feature-extraction",
-    "Xenova/dinov2-small",
-    { dtype: "q8" },
-  );
+  const scan = await createScan();
   const known = indexDataset();
 
   const timers = new Map<string, NodeJS.Timeout>();
@@ -169,7 +118,7 @@ async function main(): Promise<void> {
 
   // Attend que le fichier se stabilise, puis traite les images une par une
   function schedule(fileName: string): void {
-    if (!isImage(fileName)) return;
+    if (!isImageFile(fileName)) return;
     clearTimeout(timers.get(fileName));
     timers.set(
       fileName,
@@ -177,7 +126,7 @@ async function main(): Promise<void> {
         timers.delete(fileName);
         queue = queue.then(async () => {
           try {
-            await handleImage(extractor, known, fileName);
+            await handleImage(scan, known, fileName);
           } catch (err) {
             if ((err as NodeJS.ErrnoException).code === "EBUSY") {
               schedule(fileName); // encore en cours de copie
