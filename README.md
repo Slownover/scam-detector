@@ -24,12 +24,12 @@ Les images d'entraînement ne sont pas dans Git. Pour entraîner ton propre mod�
 pnpm inbox
 ```
 
-Laisse la commande tourner et dépose des images dans `data/inbox`. Chacune est scannée, puis rangée selon son nom :
+Laisse la commande tourner et dépose des images dans `data/inbox`. Chacune est scannée. Son nom indique la bonne réponse, et elle n'est ajoutée aux données d'entraînement que si le modèle se trompe ou doute :
 
 | Nom du fichier | Résultat |
 |---|---|
-| `scam-casino.png` | Scannée, puis déplacée dans `data/scam` |
-| `discord_legit.jpg` | Scannée, puis déplacée dans `data/legit` |
+| `scam-casino.png` | Ajoutée à `data/scam` si le modèle se trompe ou doute, sinon mise de côté |
+| `discord_legit.jpg` | Pareil, avec `data/legit` |
 | `photo.png` | Scannée seulement. Renomme-la pour la classer |
 
 Les nouvelles images servent au prochain `pnpm train`. Les règles complètes sont dans [docs/donnees.md](docs/donnees.md#le-dossier-inbox).
@@ -38,7 +38,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 
 | Commande | Effet |
 |---|---|
-| `pnpm inbox` | Surveille `data/inbox`, scanne et classe les images |
+| `pnpm inbox` | Scanne les images de `data/inbox` et garde celles qui sont utiles |
 | `pnpm train` | Évalue puis entraîne le modèle, et remplace `models/scam-classifier.json` |
 | `pnpm train --db` | Pareil avec la base communautaire, dans `models/scam-classifier-db.json` |
 | `pnpm build` | Compile `src/` vers `dist/` |

@@ -7,6 +7,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 | `data/scam` | Images de scam | Oui |
 | `data/legit` | Images normales | Oui |
 | `data/inbox` | Images à scanner et à classer | Non |
+| `data/inbox/skipped` | Images déjà bien reconnues, mises de côté | Non |
 | `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
 
 ## Le dossier inbox
@@ -27,8 +28,19 @@ Il suffit alors de la renommer, elle est aussitôt reprise.
 
 ### Ce qui se passe ensuite
 
-- **Image classée** : elle est déplacée et renommée d'après son empreinte SHA-256. Son ancien nom, sa catégorie et son score sont ajoutés à `data/inbox/journal.jsonl`.
-- **Désaccord** : si le score contredit le nom, c'est le nom qui l'emporte, avec un avertissement. Vérifie ces images : soit le nom est faux, soit c'est un cas que le modèle doit apprendre.
+Le modèle doit être sûr à 80 % de la réponse donnée par le nom. Sinon, l'image a quelque chose à lui apprendre :
+
+| Nom | Score | Résultat |
+|---|---|---|
+| `scam` | 0,8 ou plus | Mise de côté |
+| `scam` | moins de 0,8 | Ajoutée à `data/scam` |
+| `legit` | 0,2 ou moins | Mise de côté |
+| `legit` | plus de 0,2 | Ajoutée à `data/legit` |
+
+- **Image ajoutée** : elle est déplacée et renommée d'après son empreinte SHA-256. Si le message dit « il se trompe », vérifie le nom : c'est toujours lui qui l'emporte, même s'il est faux.
+- **Image mise de côté** : elle va dans `data/inbox/skipped`. Tu peux vider ce dossier quand tu veux. Pour l'utiliser quand même, déplace-la à la main dans `data/scam` ou `data/legit`.
+- **Journal** : l'ancien nom, la catégorie, le score et la décision sont notés dans `data/inbox/journal.jsonl`.
+- **Sans modèle entraîné** : toutes les images nommées sont ajoutées.
 - **Doublon** : si le même fichier est déjà dans `data/scam` ou `data/legit`, rien n'est ajouté et l'image reste dans l'inbox. Seules les copies exactes sont repérées : une version recompressée ou redimensionnée sera ajoutée.
 - **Image illisible** : elle reste dans l'inbox, avec un message d'erreur.
 
@@ -45,7 +57,7 @@ uv run scripts/capture_legit.py
 pnpm inbox
 ```
 
-La première commande dépose environ 120 images nommées `legit-capture-…` dans `data/inbox`, la deuxième les classe dans `data/legit`. Regarde-les entre les deux et supprime celles qui sont ratées.
+La première commande dépose environ 120 images nommées `legit-capture-…` dans `data/inbox`. La deuxième ajoute à `data/legit` celles que le modèle reconnaît mal et met les autres de côté. Regarde-les entre les deux et supprime celles qui sont ratées.
 
 - La liste des sites est au début de [scripts/capture_legit.py](../scripts/capture_legit.py). N'y mets ni casino, ni site douteux : tout est appris comme légitime.
 - Les sites qui bloquent les robots ou demandent un compte (X, Reddit, salons Discord) ne peuvent pas être capturés. Ajoute ces images à la main.

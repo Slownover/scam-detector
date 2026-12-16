@@ -16,8 +16,13 @@ import {
 
 const INBOX = "./data/inbox";
 const FOLDERS = { scam: "./data/scam", legit: "./data/legit" } as const;
+const SKIPPED = path.join(INBOX, "skipped");
 const JOURNAL = path.join(INBOX, "journal.jsonl");
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+
+// Une image n'est ajoutée que si le modèle donne moins que cette probabilité à
+// la bonne réponse : il se trompe ou il doute. Les autres ne lui apprennent rien.
+const SURE = 0.8;
 
 // Délai sans modification avant de lire un fichier : la copie doit être finie
 const SETTLE_MS = 1000;
@@ -110,12 +115,17 @@ async function handleImage(
     return;
   }
 
-  const target = path.join(
-    FOLDERS[label],
-    hash + path.extname(fileName).toLowerCase(),
-  );
+  // Probabilité donnée par le modèle à la réponse indiquée par le nom
+  const confidence =
+    score === null ? null : label === "scam" ? score : 1 - score;
+  const added = confidence === null || confidence < SURE;
+
+  const { name, ext } = path.parse(fileName);
+  const target = added
+    ? path.join(FOLDERS[label], hash + ext.toLowerCase())
+    : path.join(SKIPPED, `${name}-${hash.slice(0, 8)}${ext}`);
   fs.renameSync(source, target);
-  known.set(hash, target);
+  if (added) known.set(hash, target);
   fs.appendFileSync(
     JOURNAL,
     JSON.stringify({
@@ -123,23 +133,28 @@ async function handleImage(
       name: fileName,
       label,
       score,
+      added,
       file: target,
     }) + "\n",
   );
 
-  const disagrees = guess !== null && guess !== label;
+  if (!added) {
+    console.log(`💤 ${fileName} : ${verdict}, déjà bien reconnue, pas ajoutée`);
+    return;
+  }
+  const reason =
+    guess === null ? "" : guess === label ? ", il doute" : ", il se trompe";
   console.log(
-    `${label === "scam" ? "🚨" : "✅"} ${fileName} -> ${target} | ${verdict}` +
-      (disagrees ? " ⚠️  le modèle n'est pas d'accord avec le nom" : ""),
+    `${label === "scam" ? "🚨" : "✅"} ${fileName} -> ${target} | ${verdict}${reason}`,
   );
 }
 
 async function main(): Promise<void> {
-  for (const folder of [INBOX, ...Object.values(FOLDERS)]) {
+  for (const folder of [INBOX, SKIPPED, ...Object.values(FOLDERS)]) {
     fs.mkdirSync(folder, { recursive: true });
   }
   if (!fs.existsSync(MODEL_PATH)) {
-    console.warn("Modèle absent : les images seront classées sans score.");
+    console.warn("Modèle absent : toutes les images seront ajoutées, sans score.");
   }
 
   const extractor = await pipeline(
