@@ -2,71 +2,163 @@ import {
   ImageFeatureExtractionPipeline,
   pipeline,
 } from "@huggingface/transformers";
-import sharp from "sharp";
 import fs from "fs";
 import path from "path";
 
-import { type ScamEntry, extractEmbedding } from "./utils.js";
+import {
+  type LinearClassifierModel,
+  MODEL_PATH,
+  SCAM_THRESHOLD,
+  extractEmbedding,
+  predict,
+  prepareImage,
+} from "./utils.js";
 
-// 2. Génère des variantes inclinées pour simuler une photo prise au téléphone
-async function generateAugmentedBuffers(imagePath: string): Promise<Buffer[]> {
-  const base = sharp(imagePath).resize(512, 512, { fit: "inside" });
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const FOLDS = 5;
+const DUPLICATE_SIMILARITY = 0.9;
 
-  return Promise.all([
-    base.clone().toBuffer(), // Originale
-    base.clone().rotate(8, { background: "#222222" }).blur(0.8).toBuffer(), // Penchée à droite + léger flou
-    base
-      .clone()
-      .rotate(-8, { background: "#222222" })
-      .modulate({ brightness: 1.15 })
-      .toBuffer(), // Penchée à gauche + reflet lumineux
-  ]);
+interface Sample {
+  source: string;
+  x: number[];
+  y: 0 | 1; // 1 = scam, 0 = legit
 }
 
-// 3. Indexation des scams connus
-async function indexScams(
+async function loadFolder(
   extractor: ImageFeatureExtractionPipeline,
   folderPath: string,
-): Promise<void> {
-  const files = fs.readdirSync(folderPath);
-  const database: ScamEntry[] = [];
+  y: 0 | 1,
+): Promise<Sample[]> {
+  const files = fs
+    .readdirSync(folderPath)
+    .filter((f) => IMAGE_EXTENSIONS.has(path.extname(f).toLowerCase()));
+  const samples: Sample[] = [];
 
   for (const file of files) {
-    const fullPath = path.join(folderPath, file);
-    if (!fs.statSync(fullPath).isFile()) continue;
-
-    const buffers = await generateAugmentedBuffers(fullPath);
-
-    for (let i = 0; i < buffers.length; i++) {
-      const buf = buffers[i];
-      if (!buf) continue;
-
-      const vector = await extractEmbedding(extractor, buf);
-      database.push({
-        source: file,
-        variant: i,
-        vector,
-      });
+    const buffer = await prepareImage(path.join(folderPath, file));
+    samples.push({
+      source: `${folderPath}/${file}`,
+      x: await extractEmbedding(extractor, buffer),
+      y,
+    });
+    if (samples.length % 50 === 0 || samples.length === files.length) {
+      console.log(`[${folderPath}] ${samples.length}/${files.length} traitées`);
     }
   }
 
-  const outputPath = path.resolve("../models/dinov2-scams.json");
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, JSON.stringify(database));
-  console.log(`${database.length} empreintes de scams indexées.`);
+  return samples;
 }
 
-// Exécution
-async function main() {
+// Régression logistique avec régularisation L2, les deux classes pesant autant
+function trainClassifier(
+  samples: Sample[],
+  { epochs = 400, learningRate = 0.5, l2 = 0.001 } = {},
+): LinearClassifierModel {
+  const scams = samples.filter((s) => s.y === 1).length;
+  const legits = samples.length - scams;
+  if (scams === 0 || legits === 0) {
+    throw new Error("Il faut des images de scam et des images légitimes.");
+  }
+
+  const dim = samples[0]!.x.length;
+  const model = { weights: new Array<number>(dim).fill(0), bias: 0 };
+
+  for (let epoch = 0; epoch < epochs; epoch++) {
+    const gradW = new Array<number>(dim).fill(0);
+    let gradB = 0;
+
+    for (const { x, y } of samples) {
+      const err = (predict(model, x) - y) * (0.5 / (y === 1 ? scams : legits));
+      for (let d = 0; d < dim; d++) gradW[d]! += err * x[d]!;
+      gradB += err;
+    }
+
+    for (let d = 0; d < dim; d++) {
+      model.weights[d]! -= learningRate * (gradW[d]! + l2 * model.weights[d]!);
+    }
+    model.bias -= learningRate * gradB;
+  }
+
+  return model;
+}
+
+function cosine(a: number[], b: number[]): number {
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) dot += a[i]! * b[i]!;
+  return dot / (Math.hypot(...a) * Math.hypot(...b));
+}
+
+// Répartit les images en FOLDS paquets. Les images quasi identiques vont dans
+// le même paquet, sinon le modèle serait évalué sur des copies déjà vues.
+function assignFolds(samples: Sample[]): number[] {
+  const group = samples.map((_, i) => i);
+  for (let i = 0; i < samples.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const a = samples[i]!;
+      const b = samples[j]!;
+      if (group[i] === group[j] || a.y !== b.y) continue;
+      if (cosine(a.x, b.x) > DUPLICATE_SIMILARITY) {
+        const from = group[i]!;
+        const to = group[j]!;
+        for (let k = 0; k <= i; k++) if (group[k] === from) group[k] = to;
+      }
+    }
+  }
+
+  const foldOf = new Map<number, number>();
+  const next = [0, 0];
+  samples.forEach((s, i) => {
+    if (!foldOf.has(group[i]!)) foldOf.set(group[i]!, next[s.y]!++ % FOLDS);
+  });
+  return group.map((g) => foldOf.get(g)!);
+}
+
+// Évalue chaque image avec un modèle qui ne l'a pas vue à l'entraînement
+function crossValidate(samples: Sample[]): void {
+  const folds = assignFolds(samples);
+  const errors: string[] = [];
+  let falsePositives = 0;
+  let falseNegatives = 0;
+
+  for (let fold = 0; fold < FOLDS; fold++) {
+    const model = trainClassifier(samples.filter((_, i) => folds[i] !== fold));
+    samples.forEach((s, i) => {
+      if (folds[i] !== fold) return;
+      const score = predict(model, s.x);
+      const flagged = score > SCAM_THRESHOLD;
+      if (flagged === (s.y === 1)) return;
+      if (flagged) falsePositives++;
+      else falseNegatives++;
+      errors.push(
+        `  ${flagged ? "faux positif" : "scam raté"} : ${s.source} (${score.toFixed(4)})`,
+      );
+    });
+  }
+
+  const scams = samples.filter((s) => s.y === 1).length;
+  console.log(
+    `Validation croisée : ${falsePositives}/${samples.length - scams} faux positifs, ${falseNegatives}/${scams} scams ratés`,
+  );
+  for (const error of errors) console.log(error);
+}
+
+async function main(): Promise<void> {
   const extractor = await pipeline(
     "image-feature-extraction",
     "Xenova/dinov2-small",
-    {
-      dtype: "q8",
-    },
+    { dtype: "q8" },
   );
 
-  await indexScams(extractor, "./data/scam");
+  const samples = [
+    ...(await loadFolder(extractor, "./data/scam", 1)),
+    ...(await loadFolder(extractor, "./data/legit", 0)),
+  ];
+
+  crossValidate(samples);
+
+  fs.mkdirSync(path.dirname(MODEL_PATH), { recursive: true });
+  fs.writeFileSync(MODEL_PATH, JSON.stringify(trainClassifier(samples)));
+  console.log(`Classifieur sauvegardé dans ${MODEL_PATH}.`);
 }
 
 main();

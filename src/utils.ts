@@ -1,15 +1,35 @@
-import {
-  ImageFeatureExtractionPipeline,
-  pipeline,
-} from "@huggingface/transformers";
+import { ImageFeatureExtractionPipeline } from "@huggingface/transformers";
 import sharp from "sharp";
 import fs from "fs";
 import path from "path";
 
-export interface ScamEntry {
-  source: string;
-  variant: number;
-  vector: number[];
+export interface LinearClassifierModel {
+  weights: number[];
+  bias: number;
+}
+
+// Probabilité au-delà de laquelle une image est signalée comme scam
+export const SCAM_THRESHOLD = 0.5;
+
+// Relatif au projet (src/ ou dist/), quel que soit le dossier de lancement
+export const MODEL_PATH = path.resolve(
+  import.meta.dirname,
+  "../models/scam-classifier.json",
+);
+
+let cachedModel: LinearClassifierModel | null = null;
+
+// Le préprocesseur DINOv2 redimensionne à 256 puis recadre le centre en 224.
+// On place l'image entière dans ce centre pour que rien ne soit coupé.
+export async function prepareImage(imagePath: string): Promise<Buffer> {
+  const background = "#808080";
+  return sharp(imagePath)
+    .rotate() // applique l'orientation EXIF
+    .resize(224, 224, { fit: "contain", background })
+    .flatten({ background })
+    .extend({ top: 16, bottom: 16, left: 16, right: 16, background })
+    .png()
+    .toBuffer();
 }
 
 // Moyenne des tokens sur [batch, numTokens, hiddenSize] -> vecteur [hiddenSize]
@@ -49,62 +69,47 @@ export async function extractEmbedding(
   const rawData = output.data as Float32Array;
   const dims = Array.isArray(output.dims) ? output.dims : [];
 
-  return meanPoolTokens(rawData, dims);
+  return normalize(meanPoolTokens(rawData, dims));
 }
 
-function cosineSimilarity(a: number[], b: number[]): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  const len = Math.min(a.length, b.length);
+// Normalise à une norme fixe pour que l'entraînement soit stable
+function normalize(vector: number[]): number[] {
+  const norm = Math.hypot(...vector);
+  const scale = norm === 0 ? 0 : Math.sqrt(vector.length) / 4 / norm;
+  return vector.map((v) => v * scale);
+}
 
-  for (let i = 0; i < len; i++) {
-    const valA = a[i] ?? 0;
-    const valB = b[i] ?? 0;
-    dot += valA * valB;
-    normA += valA * valA;
-    normB += valB * valB;
+export function predict(model: LinearClassifierModel, x: number[]): number {
+  let z = model.bias;
+  for (let i = 0; i < x.length; i++) {
+    z += (model.weights[i] ?? 0) * (x[i] ?? 0);
   }
-
-  const denominator = Math.sqrt(normA) * Math.sqrt(normB);
-  return denominator === 0 ? 0 : dot / denominator;
+  return 1 / (1 + Math.exp(-z));
 }
 
+function getModel(): LinearClassifierModel {
+  if (!cachedModel) {
+    if (!fs.existsSync(MODEL_PATH)) {
+      throw new Error(
+        `Modèle introuvable : ${MODEL_PATH}. Lance d'abord l'entraînement.`,
+      );
+    }
+    cachedModel = JSON.parse(
+      fs.readFileSync(MODEL_PATH, "utf-8"),
+    ) as LinearClassifierModel;
+  }
+  return cachedModel;
+}
+
+// Probabilité (0 à 1) que l'image soit un scam
 export async function checkPhoto(
   extractor: ImageFeatureExtractionPipeline,
-  testImagePath: string,
+  imagePath: string,
 ): Promise<number> {
-  const indexPath = path.resolve("./models/dinov2-scams.json");
-  const database = JSON.parse(
-    fs.readFileSync(indexPath, "utf-8"),
-  ) as ScamEntry[];
-
-  const buffer = await sharp(testImagePath)
-    .resize(512, 512, { fit: "inside" })
-    .toBuffer();
-
-  const targetVector = await extractEmbedding(extractor, buffer);
-
-  let bestScore = 0;
-  let matchedFile = "";
-
-  for (const entry of database) {
-    const score = cosineSimilarity(targetVector, entry.vector);
-    if (score > bestScore) {
-      bestScore = score;
-      matchedFile = entry.source;
-    }
-  }
-
-  return bestScore;
-
-  console.log(
-    `Score de ressemblance : ${(bestScore * 100).toFixed(1)}% (Modèle : ${matchedFile})`,
+  const model = getModel();
+  const vector = await extractEmbedding(
+    extractor,
+    await prepareImage(imagePath),
   );
-
-  if (bestScore > 0.82) {
-    console.log("🚨 SCAM DÉTECTÉ");
-  } else {
-    console.log("✅ Légitime");
-  }
+  return predict(model, vector);
 }
