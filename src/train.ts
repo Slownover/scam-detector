@@ -18,6 +18,14 @@ const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const FOLDS = 5;
 const DUPLICATE_SIMILARITY = 0.9;
 
+// --db : ajoute les scams de la base communautaire (scripts/dedupe_scams.py).
+// Le modèle va dans un fichier séparé, pour comparer sans écraser l'actuel.
+const USE_DB = process.argv.includes("--db");
+const DB_FOLDER = "./data/scam/db-unique";
+const OUTPUT_PATH = USE_DB
+  ? path.join(path.dirname(MODEL_PATH), "scam-classifier-db.json")
+  : MODEL_PATH;
+
 interface Sample {
   source: string;
   x: number[];
@@ -151,14 +159,15 @@ async function main(): Promise<void> {
 
   const samples = [
     ...(await loadFolder(extractor, "./data/scam", 1)),
+    ...(USE_DB ? await loadFolder(extractor, DB_FOLDER, 1) : []),
     ...(await loadFolder(extractor, "./data/legit", 0)),
   ];
 
   crossValidate(samples);
 
-  fs.mkdirSync(path.dirname(MODEL_PATH), { recursive: true });
-  fs.writeFileSync(MODEL_PATH, JSON.stringify(trainClassifier(samples)));
-  console.log(`Classifieur sauvegardé dans ${MODEL_PATH}.`);
+  fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
+  fs.writeFileSync(OUTPUT_PATH, JSON.stringify(trainClassifier(samples)));
+  console.log(`Classifieur sauvegardé dans ${OUTPUT_PATH}.`);
 }
 
 main();
