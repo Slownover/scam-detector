@@ -43,6 +43,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | `pnpm train --db` | Pareil avec la base communautaire, dans `models/scam-classifier-db.json` |
 | `pnpm build` | Compile `src/` vers `dist/` |
 | `node dist/test.js` | Affiche le score de chaque image de `data/legit` (après `pnpm build`) |
+| `uv run scripts/capture_legit.py` | Capture des sites connus en mode sombre, comme exemples légitimes |
 | `uv run scripts/download_scams.py` | Télécharge les nouvelles images de la base communautaire |
 | `uv run scripts/dedupe_scams.py` | Supprime les quasi-doublons et les images illisibles de cette base |
 

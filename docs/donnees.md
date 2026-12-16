@@ -36,6 +36,22 @@ Pour corriger une erreur de classement, déplace le fichier entre `data/scam` et
 
 L'ajout d'une image ne réentraîne pas le modèle. Lance `pnpm train` après en avoir ajouté plusieurs, puis relance `pnpm inbox`, qui garde l'ancien modèle en mémoire.
 
+## Captures automatiques
+
+Les scams connus sont presque tous sombres. Pour apprendre au modèle que sombre ne veut pas dire scam, ce script capture une soixantaine de sites connus en mode sombre, en format PC et téléphone :
+
+```sh
+uv run scripts/capture_legit.py
+pnpm inbox
+```
+
+La première commande dépose environ 120 images nommées `legit-capture-…` dans `data/inbox`, la deuxième les classe dans `data/legit`. Regarde-les entre les deux et supprime celles qui sont ratées.
+
+- La liste des sites est au début de [scripts/capture_legit.py](../scripts/capture_legit.py). N'y mets ni casino, ni site douteux : tout est appris comme légitime.
+- Les sites qui bloquent les robots ou demandent un compte (X, Reddit, salons Discord) ne peuvent pas être capturés. Ajoute ces images à la main.
+- Ne relance pas le script sans changer la liste : il produirait presque les mêmes images, qui seraient ajoutées en double.
+- Le premier lancement télécharge un Chromium dédié (environ 300 Mo).
+
 ## La base communautaire
 
 C'est une base PostgreSQL d'images de scam, accessible en lecture seule. Le projet n'y écrit jamais.
