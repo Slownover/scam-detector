@@ -12,12 +12,11 @@ Il faut [Node.js](https://nodejs.org) (testé avec la version 26) et [pnpm](http
 pnpm install
 ```
 
-Les images et les modèles entraînés ne sont pas dans Git. Après un clone, il faut donc :
+Le modèle entraîné est fourni : le projet marche dès l'installation. Le premier lancement télécharge DINOv2, le modèle qui analyse les images, depuis Hugging Face.
 
-1. mettre des images de scam dans `data/scam` et des images normales dans `data/legit` (`.jpg`, `.jpeg`, `.png` ou `.webp`) ;
-2. entraîner le modèle avec `pnpm train`.
+Sous Windows, place le projet dans un dossier au chemin court (moins de 100 caractères). Sinon, DINOv2 est signalé comme introuvable (« File doesn't exist »).
 
-Le premier lancement télécharge DINOv2, le modèle qui analyse les images, depuis Hugging Face.
+Les images d'entraînement ne sont pas dans Git. Pour entraîner ton propre modèle, mets des scams dans `data/scam` et des images normales dans `data/legit` (`.jpg`, `.jpeg`, `.png` ou `.webp`), puis lance `pnpm train`.
 
 ## Scanner et classer des images
 
@@ -45,12 +44,13 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | `pnpm build` | Compile `src/` vers `dist/` |
 | `node dist/test.js` | Affiche le score de chaque image de `data/legit` (après `pnpm build`) |
 | `uv run scripts/download_scams.py` | Télécharge les nouvelles images de la base communautaire |
-| `uv run scripts/dedupe_scams.py` | Garde une image par groupe de quasi-doublons |
+| `uv run scripts/dedupe_scams.py` | Supprime les quasi-doublons et les images illisibles de cette base |
 
 ## Documentation
 
 - [Les données](docs/donnees.md) : dossiers, inbox, base communautaire
 - [Le modèle](docs/modele.md) : fonctionnement, entraînement, résultats et limites
+- [Les poids](models/README.md) : format et utilisation dans un autre programme
 
 ## Crédits
 

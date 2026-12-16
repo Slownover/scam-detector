@@ -14,7 +14,7 @@ Seule la troisième étape est entraînée ici. C'est pourquoi quelques centaine
 pnpm train
 ```
 
-La commande fait une validation croisée, affiche les erreurs, puis entraîne le modèle final sur toutes les images. Le modèle précédent est **remplacé** : copie `models/scam-classifier.json` avant si tu veux pouvoir revenir en arrière.
+La commande fait une validation croisée, affiche les erreurs, puis entraîne le modèle final sur toutes les images. Le modèle précédent est **remplacé**. Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
 
 Pendant la validation croisée, chaque image est jugée par un modèle qui ne l'a pas vue. Les images très proches restent dans le même paquet, sinon le résultat serait trop optimiste. Les deux catégories pèsent autant l'une que l'autre, même si leurs nombres d'images diffèrent.
 
@@ -25,13 +25,19 @@ Pendant la validation croisée, chaque image est jugée par un modèle qui ne l'
 | | Sans la base | Avec la base |
 |---|---|---|
 | Faux positifs (sur 366) | **2,9** | 4,7 |
-| Scams personnels ratés (sur 142) | 1,4 | **0,2** |
+| Scams de `data/scam` ratés (sur 142) | 1,4 | **0,2** |
 | Scams de la base ratés (sur 1 110) | 12,4 | **8,0** |
 | Scams ratés à 4 faux positifs (sur 1 252) | 10,2 | 9,3 |
 
-Le modèle entraîné avec la base signale plus d'images, scams comme images normales. À nombre égal de faux positifs (dernière ligne), les deux se valent. D'ailleurs, le modèle sans la base reconnaît déjà 1 100 de ses 1 110 images.
+Le modèle entraîné avec la base signale plus d'images, scams comme images normales. À nombre égal de faux positifs (dernière ligne), les deux se valent. C'est logique : 124 des 143 scams de `data/scam` sont des copies exactes d'images de la base, donc les deux modèles apprennent presque la même chose.
 
 La situation peut changer si la base s'enrichit d'autres types de scams. Pour comparer, `pnpm train --db` écrit dans un fichier séparé, que les autres commandes n'utilisent pas.
+
+## Partager le modèle
+
+Git ne suit que `models/scam-classifier.json` et sa [fiche](../models/README.md). Le fichier contient 384 poids et un biais, sans aucun nom d'image. Les images, le journal de l'inbox et les autres modèles restent locaux.
+
+Après un nouvel entraînement, il suffit de commiter ce fichier pour publier la nouvelle version.
 
 ## Limites connues
 

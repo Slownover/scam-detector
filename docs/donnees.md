@@ -7,8 +7,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 | `data/scam` | Images de scam | Oui |
 | `data/legit` | Images normales | Oui |
 | `data/inbox` | Images à scanner et à classer | Non |
-| `data/scam/db` | Base communautaire complète | Non |
-| `data/scam/db-unique` | La même, sans quasi-doublons | Seulement avec `--db` |
+| `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
 
 ## Le dossier inbox
 
@@ -56,7 +55,7 @@ DB_PASSWORD=...
 uv run scripts/download_scams.py
 ```
 
-En décembre 2026, la base contenait 26 642 images, soit 6,3 Go et plusieurs heures de téléchargement. Le script peut être interrompu et relancé : il ne demande que les images manquantes. Chaque image est comparée à son empreinte SHA-256 avant d'être enregistrée. `--limit 50` permet de faire un essai.
+En décembre 2026, la base contenait 26 642 images, soit 6,3 Go et plusieurs heures de téléchargement. Le script peut être interrompu et relancé : il ne demande ni les images déjà présentes, ni celles que le tri a écartées. Chaque image est comparée à son empreinte SHA-256 avant d'être enregistrée. `--limit 50` permet de faire un essai.
 
 La connexion constatée n'est pas chiffrée.
 
@@ -66,12 +65,14 @@ La connexion constatée n'est pas chiffrée.
 uv run scripts/dedupe_scams.py
 ```
 
-Beaucoup d'images ne diffèrent que par un montant, un nom de site ou la compression. Le script les regroupe par ressemblance visuelle et garde la plus grande de chaque groupe : 1 110 images sur 26 641 lisibles. Compte une dizaine de minutes.
+Beaucoup d'images ne diffèrent que par un montant, un nom de site ou la compression. Le script les regroupe par ressemblance visuelle, garde une image par groupe et **supprime les autres** de `data/community/images`. En décembre 2026, il a gardé 1 110 images sur 26 642, soit 0,2 Go au lieu de 6,3.
 
-- Les images de `db-unique` sont des liens physiques vers celles de `db`. Elles ne prennent pas de place en plus, mais en modifier une modifie aussi l'original.
-- `db-unique` est vidé et recréé à chaque lancement : n'y range rien.
-- `data/scam/db-groups.json` donne les doublons de chaque image gardée.
+Lance-le après chaque téléchargement. Compte une dizaine de minutes pour la base entière, beaucoup moins pour une mise à jour.
+
+- Les images déjà gardées le restent. Seules les nouvelles sont triées.
+- `data/community/index.json` note les images écartées, pour ne pas les retélécharger. Ne le supprime pas, sauf pour tout reprendre depuis le début.
 - `--threshold` règle la tolérance (24 par défaut, sur 256). Plus il est haut, plus les groupes sont larges.
+- Le script ne touche ni à `data/scam`, ni à `data/legit`.
 
 ### Règles d'utilisation
 
