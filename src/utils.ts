@@ -1,7 +1,8 @@
 import {
-  type ImageFeatureExtractionPipeline,
+  AutoModel,
+  AutoProcessor,
+  ImageFeatureExtractionPipeline,
   type RawImage,
-  pipeline,
 } from "@huggingface/transformers";
 import { createHash } from "crypto";
 import fs from "fs";
@@ -14,7 +15,8 @@ import type { LinearClassifierModel } from "./classifier.js";
 export const SCAM_THRESHOLD = 0.8;
 
 // Relatif au projet (src/ ou dist/), quel que soit le dossier de lancement
-const MODELS = path.resolve(import.meta.dirname, "../models");
+export const PROJECT = path.resolve(import.meta.dirname, "..");
+const MODELS = path.join(PROJECT, "models");
 export const MODEL_PATH = path.join(MODELS, "scam-classifier.json");
 export const KNOWN_SCAMS_PATH = path.join(MODELS, "known-scams.json");
 
@@ -44,13 +46,26 @@ export function sha256(content: Buffer): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
+// Écriture puis renommage : pas de fichier tronqué si on interrompt
+export function writeSafely(file: string, value: unknown): void {
+  fs.writeFileSync(`${file}.part`, JSON.stringify(value));
+  fs.renameSync(`${file}.part`, file);
+}
+
+// Sans pipeline(), qui cherche la dernière version du modèle sur Internet à
+// chaque démarrage, même si la bonne est déjà sur le disque
 export async function loadExtractor(
   cacheDir = DEFAULT_CACHE,
 ): Promise<ImageFeatureExtractionPipeline> {
-  return pipeline("image-feature-extraction", EXTRACTOR, {
-    dtype: "q8",
-    revision: EXTRACTOR_REVISION,
-    cache_dir: cacheDir,
+  const options = { revision: EXTRACTOR_REVISION, cache_dir: cacheDir };
+  const [model, processor] = await Promise.all([
+    AutoModel.from_pretrained(EXTRACTOR, { ...options, dtype: "q8" }),
+    AutoProcessor.from_pretrained(EXTRACTOR, options),
+  ]);
+  return new ImageFeatureExtractionPipeline({
+    task: "image-feature-extraction",
+    model,
+    processor,
   });
 }
 

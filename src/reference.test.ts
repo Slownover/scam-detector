@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { createDetector } from "./detector.js";
 import { createReader } from "./ocr.js";
@@ -36,4 +38,18 @@ test("le texte d'une image témoin est lu, sans indice dans l'image normale", as
   const lines = await read("legit.png");
   assert.ok(lines.length >= 8);
   assert.deepEqual(lines.flatMap((line) => [...signalsIn(line)]), []);
+});
+
+// Dans un programme neuf : la bibliothèque retient ce qu'elle a déjà cherché. Les
+// tests précédents ont téléchargé les modèles.
+test("une fois les modèles téléchargés, le démarrage se passe d'Internet", () => {
+  const detector = pathToFileURL(path.resolve(import.meta.dirname, "detector.js")).href;
+  const script = `
+    globalThis.fetch = async (url) => { throw new Error("demande à Internet : " + url); };
+    const { env } = await import("@huggingface/transformers");
+    env.cacheDir = "./absent"; // son cache par défaut masquerait le problème
+    const { createDetector } = await import(${JSON.stringify(detector)});
+    await createDetector();
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], { stdio: "pipe" });
 });
