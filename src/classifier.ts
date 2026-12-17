@@ -35,7 +35,14 @@ export function predict(model: LinearClassifierModel, x: number[]): number {
 
 // Score d'une image : celui de sa vue la plus suspecte
 export function scoreViews(model: LinearClassifierModel, views: number[][]): number {
-  return Math.max(...views.map((x) => predict(model, x)));
+  const size = model.weights.length;
+  for (const { length } of views) {
+    if (length !== size) throw new Error(`Vecteur de ${length} nombres, ${size} nombres attendus`);
+  }
+  const score = Math.max(...views.map((x) => predict(model, x)));
+  // Sans cette erreur, NaN passerait pour une image normale
+  if (!Number.isFinite(score)) throw new Error(`Score invalide : ${score}`);
+  return score;
 }
 
 export function toSamples(examples: Example[]): Sample[] {
@@ -170,9 +177,11 @@ export function countErrors(
   };
 }
 
-// Vrai si les nouvelles erreurs ne dépassent pas les anciennes, au total
+// Vrai s'il n'y a pas plus d'erreurs au total, ni plus d'images normales signalées
 export function isBetterOrEqual(after: Errors[], before: Errors[]): boolean {
-  const total = (errors: Errors[]) =>
-    errors.reduce((sum, e) => sum + e.falsePositives + e.missed, 0);
-  return total(after) <= total(before);
+  const sum = (errors: Errors[], count: (e: Errors) => number) =>
+    errors.reduce((total, e) => total + count(e), 0);
+  return [(e: Errors) => e.falsePositives + e.missed, (e: Errors) => e.falsePositives].every(
+    (count) => sum(after, count) <= sum(before, count),
+  );
 }

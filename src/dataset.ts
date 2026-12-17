@@ -4,6 +4,7 @@ import path from "path";
 import { inScreenshot, seededRandom, withBands } from "./augment.js";
 import type { Example } from "./classifier.js";
 import type { Embed } from "./detector.js";
+import type { ReadText } from "./ocr.js";
 import { listImages, sha256 } from "./utils.js";
 import { type Bitmap, loadImage, viewsOf } from "./views.js";
 
@@ -57,6 +58,53 @@ async function analyse(embed: Embed, image: Bitmap, seed: string): Promise<Analy
   };
 }
 
+// À changer quand ocr.ts change de modèle ou de réglage
+const READINGS_VERSION = "1";
+
+export interface Reading {
+  lines: string[];
+  ms: number; // durée de la lecture complète
+}
+
+// Texte de chaque image, lu ou repris des lectures déjà faites
+export async function loadReadings(
+  readText: ReadText,
+  examples: Example[],
+  cache = CACHE,
+): Promise<Reading[]> {
+  const cacheFolder = path.join(cache, `text-${READINGS_VERSION}`);
+  fs.mkdirSync(cacheFolder, { recursive: true });
+
+  const readings: Reading[] = [];
+  let done = 0;
+  for (const { source } of examples) {
+    const content = fs.readFileSync(source);
+    const cached = path.join(cacheFolder, `${sha256(content)}.json`);
+    if (!fs.existsSync(cached)) {
+      const image = await loadImage(content);
+      const start = performance.now();
+      const lines = await Array.fromAsync(readText(image));
+      writeSafely(cached, { lines, ms: Math.round(performance.now() - start) });
+      if (++done % 20 === 0) console.log(`[texte] ${readings.length + 1}/${examples.length}`);
+    }
+    readings.push(JSON.parse(fs.readFileSync(cached, "utf-8")) as Reading);
+  }
+  return readings;
+}
+
+// Écriture puis renommage : pas de fichier tronqué si on interrompt
+function writeSafely(file: string, value: unknown): void {
+  fs.writeFileSync(`${file}.part`, JSON.stringify(value));
+  fs.renameSync(`${file}.part`, file);
+}
+
+// Sans les images de « others », reconnues à leur contenu et non à leur nom
+export function withoutCopies(examples: Example[], others: Example[]): Example[] {
+  const hash = ({ source }: Example) => sha256(fs.readFileSync(source));
+  const excluded = new Set(others.map(hash));
+  return examples.filter((example) => !excluded.has(hash(example)));
+}
+
 // Analyse toutes les images d'un dossier, ou relit les analyses déjà faites
 export async function loadExamples(
   embed: Embed,
@@ -78,9 +126,7 @@ export async function loadExamples(
 
     if (!fs.existsSync(cached)) {
       const analysis = await analyse(embed, await loadImage(content), hash);
-      // Écriture puis renommage : pas de fichier tronqué si on interrompt
-      fs.writeFileSync(`${cached}.part`, JSON.stringify(convert(analysis, encode)));
-      fs.renameSync(`${cached}.part`, cached);
+      writeSafely(cached, convert(analysis, encode));
       if (++analysed % 20 === 0) {
         console.log(`[${folder}] ${examples.length + 1}/${files.length}`);
       }

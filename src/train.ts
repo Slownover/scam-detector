@@ -9,7 +9,7 @@ import {
   toSamples,
   trainClassifier,
 } from "./classifier.js";
-import { loadExamples } from "./dataset.js";
+import { loadExamples, withoutCopies } from "./dataset.js";
 import { createEmbed } from "./detector.js";
 import { errorsBySituation, printErrors, printThresholds } from "./report.js";
 import { MODEL_PATH, SCAM_THRESHOLD, loadModel } from "./utils.js";
@@ -28,9 +28,16 @@ function save(model: LinearClassifierModel, modelPath: string): void {
 }
 
 const embed = await createEmbed();
+const tests = [
+  ...(await loadExamples(embed, "./data/test/scam", 1)),
+  ...(await loadExamples(embed, "./data/test/legit", 0)),
+];
 const examples = [
   ...(await loadExamples(embed, "./data/scam", 1)),
-  ...(USE_DB ? await loadExamples(embed, "./data/community/images", 1) : []),
+  // Une partie des images de test vient de cette base
+  ...(USE_DB
+    ? withoutCopies(await loadExamples(embed, "./data/community/images", 1), tests)
+    : []),
   ...(await loadExamples(embed, "./data/legit", 0)),
 ];
 
@@ -46,10 +53,6 @@ console.log();
 printThresholds(examples, scores);
 
 const model = trainClassifier(toSamples(examples));
-const tests = [
-  ...(await loadExamples(embed, "./data/test/scam", 1)),
-  ...(await loadExamples(embed, "./data/test/legit", 0)),
-];
 
 console.log();
 if (USE_DB) {

@@ -1,4 +1,5 @@
 import { type Errors, type Example, countErrors } from "./classifier.js";
+import type { Level } from "./detector.js";
 
 const SITUATIONS: Record<string, string> = {
   plain: "nues",
@@ -22,14 +23,28 @@ export function errorsBySituation(
   );
 }
 
-// « 2/507 normales signalées, 4/143 scams ratés » pour chaque situation
+// « 2/8 (entre 7 et 59 %) » : le compte, et la fourchette qui contient le vrai
+// taux 95 fois sur 100 (intervalle de Wilson). Peu d'images, large fourchette.
+export function rate(count: number, total: number): string {
+  if (total === 0) return "0/0";
+  const z2 = 1.96 ** 2;
+  const p = count / total;
+  const center = p + z2 / (2 * total);
+  const margin = Math.sqrt(z2 * ((p * (1 - p)) / total + z2 / (4 * total ** 2)));
+  const [low, high] = [center - margin, center + margin].map((bound) =>
+    Math.round((100 * bound) / (1 + z2 / total)),
+  );
+  return `${count}/${total} (entre ${low} et ${high} %)`;
+}
+
+// Normales signalées et scams ratés, pour chaque situation
 export function printErrors(examples: Example[], errors: Errors[]): void {
   const scams = examples.filter((e) => e.y === 1).length;
   const legits = examples.length - scams;
   Object.values(SITUATIONS).forEach((name, i) => {
     const { falsePositives, missed } = errors[i]!;
     console.log(
-      `  ${name.padEnd(12)} ${falsePositives}/${legits} normales signalées, ${missed}/${scams} scams ratés`,
+      `  ${name.padEnd(12)} normales signalées : ${rate(falsePositives, legits)}, scams ratés : ${rate(missed, scams)}`,
     );
   });
 }
@@ -42,4 +57,20 @@ export function printThresholds(examples: Example[], scores: Scores): void {
       `${threshold.toFixed(2)}  | ${errors.map((e) => `${e.falsePositives} / ${e.missed}`.padEnd(12)).join(" ")}`,
     );
   }
+}
+
+type LevelCounts = Record<Level, number>;
+
+// Réponses du programme complet, pour les scams et pour les images normales
+export function countLevels(
+  answers: readonly { y: 0 | 1; level: Level }[],
+): { scams: LevelCounts; legits: LevelCounts } {
+  const count = (y: 0 | 1, level: Level) =>
+    answers.filter((a) => a.y === y && a.level === level).length;
+  const levels = (y: 0 | 1) => ({
+    scam: count(y, "scam"),
+    doubt: count(y, "doubt"),
+    legit: count(y, "legit"),
+  });
+  return { scams: levels(1), legits: levels(0) };
 }

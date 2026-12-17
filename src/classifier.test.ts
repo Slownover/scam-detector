@@ -56,6 +56,14 @@ test("scoreViews retient la vue la plus suspecte", () => {
   assert.equal(scoreViews(model, [[-3], [2], [0]]), predict(model, [2]));
 });
 
+test("scoreViews refuse un vecteur qui ne va pas avec le modèle", () => {
+  const model = { weights: [1, 1], bias: 0 };
+  assert.throws(() => scoreViews(model, [[1]]), /2 nombres attendus/);
+  assert.throws(() => scoreViews(model, [[1, 2, 3]]), /2 nombres attendus/);
+  assert.throws(() => scoreViews(model, [[1, NaN]]), /Score invalide/);
+  assert.throws(() => scoreViews(model, []), /Score invalide/);
+});
+
 test("countErrors sépare faux positifs et scams ratés selon le seuil", () => {
   const scores = [
     { y: 1 as const, score: 0.9 },
@@ -80,8 +88,10 @@ test("crossValidate note chaque image sans l'avoir apprise", () => {
   assert.ok(scores[40]! < 0.5);
 });
 
-test("isBetterOrEqual compare le total des erreurs", () => {
+test("isBetterOrEqual refuse plus d'erreurs au total, ou plus d'images normales signalées", () => {
   const before = [{ falsePositives: 2, missed: 3 }];
+  // Beaucoup de scams de test : ils ne doivent pas compenser de fausses alertes
+  assert.equal(isBetterOrEqual([{ falsePositives: 3, missed: 0 }], before), false);
   assert.equal(isBetterOrEqual([{ falsePositives: 1, missed: 4 }], before), true);
   assert.equal(isBetterOrEqual([{ falsePositives: 3, missed: 3 }], before), false);
 });

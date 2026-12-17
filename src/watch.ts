@@ -8,7 +8,7 @@ import { loadImage } from "./views.js";
 
 const INBOX = "./data/inbox";
 const FOLDERS = { scam: "./data/scam", legit: "./data/legit" } as const;
-const TESTS = ["./data/test/scam", "./data/test/legit"];
+const TESTS = ["./data/test/scam", "./data/test/legit", "./data/test/hard/legit"];
 const SKIPPED = path.join(INBOX, "skipped");
 const JOURNAL = path.join(INBOX, "journal.jsonl");
 

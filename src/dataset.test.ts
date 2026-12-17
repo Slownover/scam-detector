@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
 
-import { loadExamples } from "./dataset.js";
+import { loadExamples, loadReadings, withoutCopies } from "./dataset.js";
 
 async function folderWithImage(
   t: { after(fn: () => void): void },
@@ -55,4 +55,35 @@ test("les carrés d'une image allongée sont appris seulement si elle est normal
 
 test("loadExamples renvoie une liste vide pour un dossier absent", async () => {
   assert.deepEqual(await loadExamples(async () => [0], "./inexistant", 0, "./cache"), []);
+});
+
+test("withoutCopies retire les images déjà présentes dans les tests, même renommées", async (t) => {
+  const { images, cache } = await folderWithImage(t);
+  const others = await folderWithImage(t, 60);
+  fs.copyFileSync(path.join(images, "a.png"), path.join(others.images, "copie.png"));
+  const embed = async () => [1];
+  const tests = await loadExamples(embed, images, 1, cache);
+  const examples = await loadExamples(embed, others.images, 1, others.cache);
+  assert.equal(examples.length, 2);
+  assert.deepEqual(
+    withoutCopies(examples, tests).map(({ source }) => path.basename(source)),
+    ["a.png"],
+  );
+});
+
+test("loadReadings lit chaque image une seule fois et note la durée", async (t) => {
+  const { images, cache } = await folderWithImage(t);
+  const examples = await loadExamples(async () => [1], images, 0, cache);
+  let calls = 0;
+  async function* readText() {
+    calls++;
+    yield "Promo code";
+    yield "$3000";
+  }
+  const [first] = await loadReadings(readText, examples, cache);
+  const [again] = await loadReadings(readText, examples, cache);
+  assert.deepEqual(first!.lines, ["Promo code", "$3000"]);
+  assert.ok(first!.ms >= 0);
+  assert.deepEqual(again, first);
+  assert.equal(calls, 1);
 });
