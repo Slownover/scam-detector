@@ -21,10 +21,11 @@ export const KNOWN_SCAMS_PATH = path.join(MODELS, "known-scams.json");
 // Révision fixée : une autre version de DINOv2 changerait tous les scores
 const EXTRACTOR = "Xenova/dinov2-small";
 const EXTRACTOR_REVISION = "c2bb04a51fab207c420665f1946016107bffc701";
+const EMBEDDING_SIZE = 384;
 
 // Hors de node_modules : le modèle survit aux réinstallations, et le chemin
 // reste sous la limite de 260 caractères de Windows
-const DEFAULT_CACHE = path.join(os.homedir(), ".cache", "scam-detector");
+export const DEFAULT_CACHE = path.join(os.homedir(), ".cache", "scam-detector");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
@@ -81,5 +82,10 @@ export function loadModel(modelPath = MODEL_PATH): LinearClassifierModel {
       `Modèle introuvable : ${modelPath}. Lance d'abord l'entraînement.`,
     );
   }
-  return JSON.parse(fs.readFileSync(modelPath, "utf-8")) as LinearClassifierModel;
+  const model = JSON.parse(fs.readFileSync(modelPath, "utf-8")) as LinearClassifierModel | null;
+  const numbers = [...(model?.weights ?? []), model?.bias];
+  if (numbers.length !== EMBEDDING_SIZE + 1 || !numbers.every(Number.isFinite)) {
+    throw new Error(`Modèle abîmé : ${modelPath}. Réinstalle le module ou relance l'entraînement.`);
+  }
+  return model!;
 }

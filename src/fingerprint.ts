@@ -5,7 +5,7 @@ import { type Bitmap, toSharp, trimBorders } from "./views.js";
 export type Fingerprint = Uint32Array;
 
 // Sur 256 bits. Sur 507 images normales, la plus proche d'un scam connu est à 60.
-const MAX_DISTANCE = 32;
+export const MAX_DISTANCE = 32;
 
 const SIZE = 64;
 const FREQUENCIES = 16;
@@ -15,7 +15,7 @@ const COSINES = Array.from({ length: FREQUENCIES }, (_, u) =>
   Array.from({ length: SIZE }, (_, x) => Math.cos((Math.PI * (2 * x + 1) * u) / (2 * SIZE))),
 );
 
-async function fingerprint(image: Bitmap): Promise<Fingerprint> {
+export async function fingerprint(image: Bitmap): Promise<Fingerprint> {
   const pixels = await toSharp(image)
     .resize(SIZE, SIZE, { fit: "fill" })
     .greyscale()
@@ -66,6 +66,8 @@ export function toHex(print: Fingerprint): string {
   return Array.from(print, (word) => word.toString(16).padStart(8, "0")).join("");
 }
 
+// Une empreinte trop courte serait à moins de MAX_DISTANCE de toutes les images
 export function fromHex(hex: string): Fingerprint {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error(`Empreinte invalide : « ${hex} »`);
   return Uint32Array.from(hex.match(/.{8}/g) ?? [], (word) => parseInt(word, 16));
 }

@@ -41,7 +41,9 @@ export function createServer(
   async function handle(
     request: http.IncomingMessage,
   ): Promise<[status: number, body: object]> {
-    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    // « GET // » n'est pas une adresse valide : new URL() lèverait une erreur
+    const pathname = URL.parse(request.url ?? "/", "http://localhost")?.pathname;
+    if (pathname === undefined) return [400, { error: "Adresse invalide" }];
     if (pathname === "/health") return [200, { status: "ok" }];
     if (pathname !== "/check") return [404, { error: "Adresse inconnue" }];
     if (request.method !== "POST") return [405, { error: "Utilise POST" }];

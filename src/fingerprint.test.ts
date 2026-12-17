@@ -62,3 +62,9 @@ test("toHex et fromHex sont inverses", async () => {
   assert.match(toHex(print!), /^[0-9a-f]{64}$/);
   assert.deepEqual(fromHex(toHex(print!)), print);
 });
+
+test("fromHex refuse une empreinte abîmée, qui ressemblerait à toutes les images", () => {
+  for (const hex of ["", "000e8101", "z".repeat(64), "0".repeat(65)]) {
+    assert.throws(() => fromHex(hex), /Empreinte invalide/);
+  }
+});
