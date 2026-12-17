@@ -1,7 +1,7 @@
 import sharp from "sharp";
 
 import { type Fingerprint, MAX_DISTANCE, distance, fingerprint } from "./fingerprint.js";
-import { type Bitmap, type ImageInput, MAX_PIXELS, loadImage } from "./views.js";
+import { type Bitmap, type ImageInput, MAX_PIXELS, loadImage, toSharp } from "./views.js";
 
 // Images gardées dans une animation : chacune est analysée en entier
 const MAX_FRAMES = 4;
@@ -31,4 +31,25 @@ export async function loadFrames(input: ImageInput): Promise<Bitmap[]> {
     kept.push({ frame, print });
   }
   return kept.map(({ frame }) => frame);
+}
+
+// Image fixe, dans un format que l'entraînement sait lire
+export interface Still {
+  content: Buffer;
+  ext: string;
+}
+
+const EXTENSIONS: Partial<Record<string, string>> = { jpeg: ".jpg", png: ".png", webp: ".webp" };
+
+// L'image telle quelle si possible. Sinon (animation, autre format), les images
+// à analyser, en PNG.
+export async function stillsOf(input: Buffer): Promise<Still[]> {
+  const { format, pages = 1 } = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();
+  const ext = EXTENSIONS[format];
+  if (ext && pages === 1) return [{ content: input, ext }];
+
+  const frames = await loadFrames(input);
+  return Promise.all(
+    frames.map(async (frame) => ({ content: await toSharp(frame).png().toBuffer(), ext: ".png" })),
+  );
 }

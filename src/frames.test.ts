@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
 
-import { loadFrames } from "./frames.js";
+import { loadFrames, stillsOf } from "./frames.js";
 
 // Un disque blanc dont la place change avec le numéro
 const drawing = (n: number) =>
@@ -40,4 +40,23 @@ test("une longue animation est limitée à quatre images, la plus longtemps affi
 
 test("un fichier qui n'est pas une image est refusé", async () => {
   await assert.rejects(loadFrames(Buffer.from("bonjour")));
+});
+
+test("une image fixe en jpg, png ou webp est gardée telle quelle", async () => {
+  const png = await drawing(0);
+  const jpg = await sharp(png).jpeg().toBuffer();
+  assert.deepEqual(await stillsOf(png), [{ content: png, ext: ".png" }]);
+  assert.deepEqual(await stillsOf(jpg), [{ content: jpg, ext: ".jpg" }]);
+});
+
+test("une animation ou un autre format devient une ou plusieurs images png", async () => {
+  const avif = await sharp(await drawing(0)).avif().toBuffer();
+  for (const [image, count] of [[avif, 1], [await animation([1, 1, 2], [20, 20, 20]), 2]] as const) {
+    const stills = await stillsOf(image);
+    assert.equal(stills.length, count);
+    for (const { content, ext } of stills) {
+      assert.equal(ext, ".png");
+      assert.equal((await sharp(content).metadata()).format, "png");
+    }
+  }
 });

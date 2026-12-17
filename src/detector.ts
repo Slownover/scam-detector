@@ -1,7 +1,7 @@
 import fs from "fs";
 
 import { type LinearClassifierModel, scoreViews } from "./classifier.js";
-import { type Fingerprint, fingerprintsOf, fromHex, isKnown } from "./fingerprint.js";
+import { type Fingerprint, fingerprintsOf, fromHex, isKnown, toHex } from "./fingerprint.js";
 import { loadFrames } from "./frames.js";
 import { type ReadText, createReader } from "./ocr.js";
 import { type Signal, isSuspicious, signalsIn } from "./text-signals.js";
@@ -11,6 +11,7 @@ import {
   extractEmbedding,
   loadExtractor,
   loadModel,
+  writeSafely,
 } from "./utils.js";
 import { type Bitmap, type ImageInput, toModelInput, viewsOf } from "./views.js";
 
@@ -58,6 +59,12 @@ export function loadKnownScams(file = KNOWN_SCAMS_PATH): Fingerprint[] {
   } catch (error) {
     throw new Error(`Fichier abîmé : ${file}`, { cause: error });
   }
+}
+
+// Relit la liste avant de l'écrire : un autre navigateur a pu la compléter
+export function addKnownScams(prints: Fingerprint[], file = KNOWN_SCAMS_PATH): void {
+  const all = new Set([...loadKnownScams(file), ...prints].map(toHex));
+  writeSafely(file, [...all].sort());
 }
 
 export async function createDetector({

@@ -5,8 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
 
-import { UnreadableImageError, buildDetector, loadKnownScams } from "./detector.js";
-import { fingerprintsOf, toHex } from "./fingerprint.js";
+import { UnreadableImageError, addKnownScams, buildDetector, loadKnownScams } from "./detector.js";
+import { fingerprintsOf, fromHex, toHex } from "./fingerprint.js";
 import { type Bitmap, loadImage } from "./views.js";
 
 const noise = await sharp(
@@ -150,4 +150,15 @@ test("sans lecture du texte, l'apparence suffit", async () => {
   const options = { readText: undefined };
   assert.equal((await fake(0.95, [], options).check()).level, "scam");
   assert.equal((await fake(0.3, [], options).check()).level, "legit");
+});
+test("addKnownScams complète la liste sans perdre les ajouts d'un autre programme", async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "scam-detector-"));
+  t.after(() => fs.rmSync(folder, { recursive: true }));
+  const file = path.join(folder, "known.json");
+  const [a, b, c] = ["c", "a", "b"].map((letter) => fromHex(letter.repeat(64)));
+  fs.writeFileSync(file, JSON.stringify([toHex(a!)]));
+
+  addKnownScams([b!, a!], file);
+  addKnownScams([c!], file);
+  assert.deepEqual(loadKnownScams(file), [b, c, a]); // triées, sans doublon
 });

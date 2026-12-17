@@ -5,7 +5,7 @@ import { inScreenshot, seededRandom, withBands } from "./augment.js";
 import type { Example } from "./classifier.js";
 import type { Embed } from "./detector.js";
 import type { ReadText } from "./ocr.js";
-import { listImages, sha256 } from "./utils.js";
+import { listImages, sha256, writeSafely } from "./utils.js";
 import { type Bitmap, loadImage, viewsOf } from "./views.js";
 
 const CACHE = "./data/.cache";
@@ -90,12 +90,6 @@ export async function loadReadings(
     readings.push(JSON.parse(fs.readFileSync(cached, "utf-8")) as Reading);
   }
   return readings;
-}
-
-// Écriture puis renommage : pas de fichier tronqué si on interrompt
-function writeSafely(file: string, value: unknown): void {
-  fs.writeFileSync(`${file}.part`, JSON.stringify(value));
-  fs.renameSync(`${file}.part`, file);
 }
 
 // Sans les images de « others », reconnues à leur contenu et non à leur nom
