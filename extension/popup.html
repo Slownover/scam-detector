@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Détecteur de scams</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body class="popup">
+    <header>
+      <h1>Détecteur</h1>
+      <button type="button" id="power">Démarrer</button>
+    </header>
+    <main>
+      <p><span id="phase" role="status"></span> <span id="waiting"></span></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p id="review"></p>
+      <div class="actions">
+        <button type="button" id="pause" hidden>Pause</button>
+        <a id="open" class="button" href="review.html">Revoir</a>
+      </div>
+    </main>
+  </body>
+</html>

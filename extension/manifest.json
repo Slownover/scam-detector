@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Détecteur de scams",
+  "version": "1.0.0",
+  "description": "Analyse sur ton PC les images affichées par le navigateur et met les scams de côté",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoiEdf4Cin5Y55VQCXGznuaUAVgnWQAtimYA59/TxCXB1C049karDpzOqdvXQaXeJE0fY9/zRP4PG0zuGnpIyqnSfkTZYhCZqopIXf/+nP65ZZMj/D6N3+0pYiX5nDmUdxQ17TWHPITofaItW3gcYSmlClb9N7JZ7/XgqZ3hJye5BJSWa5nCH4gAdMtsXTEwnjjctFp2QIEHZh3EjC2w7fTEM2KTtsfXPP/0lIeD7scgWi0ztY6485M6Y4P7EZJOVKTQYIdf3nZu0aSfg0CNMWyP1zymmnmdGc3MDbEmx6GtfegIZovYprnvj1kqy1gH5MXjrlrnIASQyGj+ndu9BUwIDAQAB",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "scam-detector@slownover",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "websiteContent"
+        ]
+      }
+    }
+  },
+  "minimum_chrome_version": "123",
+  "incognito": "not_allowed",
+  "permissions": [
+    "contextMenus",
+    "nativeMessaging",
+    "storage",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Détecteur de scams",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

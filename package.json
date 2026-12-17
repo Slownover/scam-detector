@@ -42,6 +42,8 @@
     "fingerprints": "tsc && node dist/build-fingerprints.js",
     "inbox": "tsc && node dist/watch.js",
     "serve": "tsc && node dist/serve.js",
+    "extension:install": "tsc && node dist/install-extension.js",
+    "extension:uninstall": "tsc && node dist/install-extension.js --uninstall",
     "prepack": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc"
   },
   "devEngines": {

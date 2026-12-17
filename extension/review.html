@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Images à revoir</title>
+    <link rel="icon" href="icons/48.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="review.js"></script>
+  </head>
+  <body class="review">
+    <header>
+      <h1>Images à revoir</h1>
+      <p id="position"></p>
+    </header>
+    <p id="error" class="error" role="alert" hidden></p>
+    <p id="empty" hidden>
+      Rien à revoir. Les prochains scams repérés arriveront ici. Pour en ajouter un toi-même, fais un
+      clic droit sur une image.
+    </p>
+    <main id="work" hidden>
+      <div class="stage">
+        <canvas id="canvas" role="img" aria-label="Image à revoir" aria-describedby="hint"></canvas>
+      </div>
+      <section class="panel" aria-labelledby="verdict">
+        <h2 id="verdict"></h2>
+        <dl id="details"></dl>
+        <p id="hint">Trace un rectangle noir sur chaque information personnelle.</p>
+        <button type="button" id="undo">Annuler le dernier rectangle</button>
+        <div class="actions">
+          <button type="button" id="scam">Garder comme scam</button>
+          <button type="button" id="legit">Garder comme normale</button>
+          <button type="button" id="delete">Supprimer</button>
+          <button type="button" id="skip">Passer</button>
+        </div>
+      </section>
+    </main>
+    <p id="done" role="status"></p>
+  </body>
+</html>
