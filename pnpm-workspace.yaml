@@ -1,3 +1,4 @@
 allowBuilds:
-  onnxruntime-node: true
+  # Son script ne fait que télécharger CUDA sous Linux, inutile sans carte graphique
+  onnxruntime-node: false
   protobufjs: true

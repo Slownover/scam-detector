@@ -12,7 +12,13 @@ Il faut [Node.js](https://nodejs.org) 22 ou plus récent. Copie le lien du fichi
 pnpm add <lien du fichier .tgz>
 ```
 
-Si pnpm affiche `ERR_PNPM_IGNORED_BUILDS`, le module est quand même installé et fonctionne. Pour faire disparaître ce message, lance `pnpm approve-builds` et accepte `onnxruntime-node` et `protobufjs`.
+Si pnpm affiche `ERR_PNPM_IGNORED_BUILDS`, le module est quand même installé et fonctionne. Pour faire disparaître ce message :
+
+```sh
+pnpm approve-builds protobufjs '!onnxruntime-node'
+```
+
+Le script d'`onnxruntime-node` est refusé parce qu'il ne sert qu'à télécharger, sous Linux, des fichiers pour carte graphique dont le module n'a pas besoin.
 
 ```ts
 import { createDetector } from "scam-detector";
