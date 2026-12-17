@@ -52,6 +52,12 @@ export function writeSafely(file: string, value: unknown): void {
   fs.renameSync(`${file}.part`, file);
 }
 
+// Par défaut, les cœurs restent occupés à 100 % entre deux calculs. Avec trois
+// modèles, chacun ralentit les autres : 5,2 s par image au lieu de 1,6 (N100).
+export const SESSION_OPTIONS = {
+  extra: { session: { intra_op: { allow_spinning: "0" } } },
+};
+
 // Sans pipeline(), qui cherche la dernière version du modèle sur Internet à
 // chaque démarrage, même si la bonne est déjà sur le disque
 export async function loadExtractor(
@@ -59,7 +65,11 @@ export async function loadExtractor(
 ): Promise<ImageFeatureExtractionPipeline> {
   const options = { revision: EXTRACTOR_REVISION, cache_dir: cacheDir };
   const [model, processor] = await Promise.all([
-    AutoModel.from_pretrained(EXTRACTOR, { ...options, dtype: "q8" }),
+    AutoModel.from_pretrained(EXTRACTOR, {
+      ...options,
+      dtype: "q8",
+      session_options: SESSION_OPTIONS,
+    }),
     AutoProcessor.from_pretrained(EXTRACTOR, options),
   ]);
   return new ImageFeatureExtractionPipeline({

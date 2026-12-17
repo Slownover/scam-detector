@@ -3,7 +3,7 @@ import * as ort from "onnxruntime-node";
 import path from "path";
 import { Image, PaddleOcrService, type PaddleOptions } from "paddleocr";
 
-import { DEFAULT_CACHE, sha256 } from "./utils.js";
+import { DEFAULT_CACHE, SESSION_OPTIONS, sha256 } from "./utils.js";
 import type { Bitmap } from "./views.js";
 
 // Les lignes de texte d'une image, des plus grandes aux plus petites
@@ -60,6 +60,19 @@ export function parseDictionary(yml: string): string[] {
   );
 }
 
+// Sans réserve de mémoire : elle grossit à chaque nouvelle taille d'image, et
+// le programme prend alors 500 Mo au lieu de 250
+const OCR_OPTIONS = { ...SESSION_OPTIONS, enableCpuMemArena: false };
+
+// paddleocr ne permet pas de choisir les réglages des modèles qu'il charge.
+// TypeScript trouve ses types trop différents de ceux d'onnxruntime.
+const tunedOrt = {
+  Tensor: ort.Tensor,
+  InferenceSession: {
+    create: (model: ArrayBuffer) => ort.InferenceSession.create(model, OCR_OPTIONS),
+  },
+} as unknown as NonNullable<PaddleOptions["ort"]>;
+
 const toArrayBuffer = (content: Buffer): ArrayBuffer => new Uint8Array(content).buffer;
 
 export async function createReader(cacheDir = DEFAULT_CACHE): Promise<ReadText> {
@@ -71,8 +84,7 @@ export async function createReader(cacheDir = DEFAULT_CACHE): Promise<ReadText> 
     load(FILES.dictionary),
   ]);
   const { detectionService, recognitionService } = await PaddleOcrService.createInstance({
-    // TypeScript ne reconnaît pas la bonne variante de InferenceSession.create
-    ort: ort as unknown as NonNullable<PaddleOptions["ort"]>,
+    ort: tunedOrt,
     modelPreset: "PP-OCRv6_tiny",
     detection: { modelBuffer: toArrayBuffer(detection) },
     recognition: {
