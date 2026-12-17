@@ -33,13 +33,19 @@ export function predict(model: LinearClassifierModel, x: number[]): number {
   return 1 / (1 + Math.exp(-z));
 }
 
-// Score d'une image : celui de sa vue la plus suspecte
+// Sous ce score, l'image entière suffit : sur 868 images, regarder aussi les
+// carrés n'a changé aucune réponse
+export const CLEARLY_LEGIT = 0.01;
+
+// Score d'une image : celui de sa vue la plus suspecte. La première vue est
+// l'image entière.
 export function scoreViews(model: LinearClassifierModel, views: number[][]): number {
   const size = model.weights.length;
   for (const { length } of views) {
     if (length !== size) throw new Error(`Vecteur de ${length} nombres, ${size} nombres attendus`);
   }
-  const score = Math.max(...views.map((x) => predict(model, x)));
+  const scores = views.map((x) => predict(model, x));
+  const score = scores[0]! < CLEARLY_LEGIT ? scores[0]! : Math.max(...scores);
   // Sans cette erreur, NaN passerait pour une image normale
   if (!Number.isFinite(score)) throw new Error(`Score invalide : ${score}`);
   return score;

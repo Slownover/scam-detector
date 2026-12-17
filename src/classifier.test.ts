@@ -56,6 +56,11 @@ test("scoreViews retient la vue la plus suspecte", () => {
   assert.equal(scoreViews(model, [[-3], [2], [0]]), predict(model, [2]));
 });
 
+test("scoreViews s'en tient à l'image entière quand elle est clairement normale", () => {
+  const model = { weights: [1], bias: 0 };
+  assert.equal(scoreViews(model, [[-5], [2], [0]]), predict(model, [-5]));
+});
+
 test("scoreViews refuse un vecteur qui ne va pas avec le modèle", () => {
   const model = { weights: [1, 1], bias: 0 };
   assert.throws(() => scoreViews(model, [[1]]), /2 nombres attendus/);

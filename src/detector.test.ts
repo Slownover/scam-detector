@@ -28,13 +28,22 @@ test("check renvoie le score du modèle et applique le seuil", async () => {
   assert.equal((await strict.check(noise)).isScam, true);
 });
 
+const tall = await sharp(noise).resize(100, 300, { fit: "fill" }).png().toBuffer();
+
 test("check analyse chaque vue et retient la plus suspecte", async () => {
-  const tall = await sharp(noise).resize(100, 300, { fit: "fill" }).png().toBuffer();
   const seen: Bitmap[] = [];
-  const embed = async (view: Bitmap) => [seen.push(view) === 3 ? 5 : -5];
+  const embed = async (view: Bitmap) => [seen.push(view) === 3 ? 5 : -3];
   const { score } = await buildDetector({ embed, model, known: [] }).check(tall);
   assert.equal(seen.length, 4);
   assert.ok(score > 0.99);
+});
+
+test("check ne découpe pas une image clairement normale", async () => {
+  const seen: Bitmap[] = [];
+  const embed = async (view: Bitmap) => [seen.push(view) === 1 ? -5 : 5];
+  const { score } = await buildDetector({ embed, model, known: [] }).check(tall);
+  assert.equal(seen.length, 1);
+  assert.ok(score < 0.01);
 });
 
 test("check reconnaît un scam connu sans lancer le modèle", async () => {

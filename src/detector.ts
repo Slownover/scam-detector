@@ -1,6 +1,6 @@
 import fs from "fs";
 
-import { type LinearClassifierModel, scoreViews } from "./classifier.js";
+import { CLEARLY_LEGIT, type LinearClassifierModel, scoreViews } from "./classifier.js";
 import { type Fingerprint, fingerprintsOf, fromHex, isKnown, toHex } from "./fingerprint.js";
 import { loadFrames } from "./frames.js";
 import { type ReadText, createReader } from "./ocr.js";
@@ -141,11 +141,15 @@ export function buildDetector({
         }
       }
 
-      const vectors: number[][] = [];
+      let score = 0;
       for (const frame of frames) {
-        for (const view of await viewsOf(frame)) vectors.push(await embed(view));
+        const [whole, ...squares] = await viewsOf(frame);
+        const vectors = [await embed(whole!)];
+        if (scoreViews(model, vectors) >= CLEARLY_LEGIT) {
+          for (const square of squares) vectors.push(await embed(square));
+        }
+        score = Math.max(score, scoreViews(model, vectors));
       }
-      const score = scoreViews(model, vectors);
       const signals =
         readText && score > Math.min(readAbove, threshold)
           ? await readSignals(readText, frames)
