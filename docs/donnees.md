@@ -10,6 +10,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 | `data/test/hard/legit` | Images normales que le modèle signale souvent à tort, comptées à part | Jamais |
 | `data/inbox` | Images à scanner et à classer | Non |
 | `data/inbox/skipped` | Images déjà bien reconnues, mises de côté | Non |
+| `data/review` | Images mises de côté par [l'extension](extension.md), à revoir | Non |
 | `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
 
 ## Les images de test

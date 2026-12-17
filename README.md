@@ -2,7 +2,7 @@
 
 Détecte les images de scam qui circulent sur Discord : faux casinos crypto, faux posts de célébrités, faux retraits d'argent. Le programme regarde l'apparence de l'image et lit son texte, puis répond `scam`, `doubt` (doute) ou `legit` (normale).
 
-Tout tourne en local, sans carte graphique ni API payante. Il s'utilise dans un bot [en TypeScript ou JavaScript](#dans-un-bot-typescript-ou-javascript), ou [dans un autre langage](#dans-un-autre-langage) grâce à un petit serveur.
+Tout tourne en local, sans carte graphique ni API payante. Il s'utilise dans un bot [en TypeScript ou JavaScript](#dans-un-bot-typescript-ou-javascript), ou [dans un autre langage](#dans-un-autre-langage) grâce à un petit serveur. Une [extension de navigateur](#dans-ton-navigateur) analyse aussi les images que tu vois en naviguant.
 
 ## Dans un bot TypeScript ou JavaScript
 
@@ -86,6 +86,17 @@ curl --data-binary @image.png http://127.0.0.1:3000/check
 
 Le serveur n'a pas de mot de passe. Par défaut, seule ta machine peut l'appeler : ne l'expose pas sur Internet.
 
+## Dans ton navigateur
+
+L'extension fait analyser les images que tu affiches dans Brave, Chrome, Edge, Firefox ou LibreWolf, sous Windows. Les scams sont mis de côté : tu masques les informations personnelles, puis tu décides de les garder ou non comme images d'entraînement.
+
+```sh
+pnpm install
+pnpm extension:install
+```
+
+Il reste à charger le dossier `extension` dans le navigateur : les étapes sont dans [docs/extension.md](docs/extension.md#installer).
+
 ## Travailler sur le projet
 
 Il faut Node.js et [pnpm](https://pnpm.io). Les scripts Python demandent en plus [uv](https://docs.astral.sh/uv/), qui installe leurs dépendances tout seul.
@@ -124,6 +135,8 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | `pnpm evaluate` | Compte les erreurs sur `data/test`, avec et sans la lecture du texte |
 | `pnpm fingerprints` | Recrée la liste des scams connus, `models/known-scams.json` |
 | `pnpm serve` | Lance le serveur |
+| `pnpm extension:install` | Déclare le détecteur aux navigateurs, pour l'extension |
+| `pnpm extension:uninstall` | Retire cette déclaration |
 | `pnpm test` | Lance les tests automatiques |
 | `uv run scripts/capture_legit.py` | Capture des sites connus en mode sombre, comme exemples légitimes |
 | `uv run scripts/download_scams.py` | Télécharge les nouvelles images de la base communautaire |
@@ -131,6 +144,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 
 ## Documentation
 
+- [L'extension](docs/extension.md) : installation, utilisation, vie privée
 - [Les données](docs/donnees.md) : dossiers, inbox, base communautaire
 - [Le modèle](docs/modele.md) : fonctionnement, entraînement, résultats et limites
 - [Les poids](models/README.md) : format et utilisation dans un autre programme
