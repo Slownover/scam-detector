@@ -1,6 +1,6 @@
 {
   "name": "scam-detector",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Détecte les images de scam qui circulent sur Discord, en local et sans carte graphique",
   "keywords": [
     "discord",
@@ -57,7 +57,9 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
+    "@huggingface/transformers": "4.3.2",
+    "onnxruntime-node": "1.30.0",
+    "paddleocr": "1.2.1",
     "sharp": "^0.35.6"
   }
 }

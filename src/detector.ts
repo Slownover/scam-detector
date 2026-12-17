@@ -2,6 +2,9 @@ import fs from "fs";
 
 import { type LinearClassifierModel, scoreViews } from "./classifier.js";
 import { type Fingerprint, fingerprintsOf, fromHex, isKnown } from "./fingerprint.js";
+import { loadFrames } from "./frames.js";
+import { type ReadText, createReader } from "./ocr.js";
+import { type Signal, isSuspicious, signalsIn } from "./text-signals.js";
 import {
   KNOWN_SCAMS_PATH,
   SCAM_THRESHOLD,
@@ -9,20 +12,22 @@ import {
   loadExtractor,
   loadModel,
 } from "./utils.js";
-import {
-  type Bitmap,
-  type ImageInput,
-  loadImage,
-  toModelInput,
-  viewsOf,
-} from "./views.js";
+import { type Bitmap, type ImageInput, toModelInput, viewsOf } from "./views.js";
 
 export type Embed = (image: Bitmap) => Promise<number[]>;
 
+// Par défaut, le texte de toutes les images est lu : certains scams ont une
+// apparence banale (score de 0,01) et seul leur texte les trahit
+const READ_ABOVE = 0;
+
+export type Level = "scam" | "doubt" | "legit";
+
 export interface Verdict {
-  score: number; // de 0 (image normale) à 1 (scam)
-  isScam: boolean; // score au-dessus du seuil
+  score: number; // apparence, de 0 (image normale) à 1 (scam)
+  level: Level; // doubt : l'apparence ou le texte est suspect, pas les deux
+  isScam: boolean; // level vaut « scam »
   known: boolean; // copie d'un scam déjà répertorié
+  reasons: Signal[]; // indices trouvés dans le texte
 }
 
 export interface Detector {
@@ -30,8 +35,9 @@ export interface Detector {
 }
 
 export interface DetectorOptions {
-  threshold?: number;
-  cacheDir?: string; // où garder DINOv2, téléchargé au premier lancement
+  threshold?: number; // score au-delà duquel l'apparence est suspecte
+  readAbove?: number; // score au-delà duquel le texte est lu. 0 : toujours, 1 : jamais
+  cacheDir?: string; // où garder les modèles, téléchargés au premier lancement
 }
 
 export class UnreadableImageError extends Error {
@@ -43,48 +49,108 @@ export async function createEmbed(cacheDir?: string): Promise<Embed> {
   return async (image) => extractEmbedding(extractor, await toModelInput(image));
 }
 
-export function loadKnownScams(): Fingerprint[] {
-  if (!fs.existsSync(KNOWN_SCAMS_PATH)) return [];
-  const prints = JSON.parse(fs.readFileSync(KNOWN_SCAMS_PATH, "utf-8")) as string[];
-  return prints.map(fromHex);
+export function loadKnownScams(file = KNOWN_SCAMS_PATH): Fingerprint[] {
+  if (!fs.existsSync(file)) {
+    throw new Error(`Liste des scams connus introuvable : ${file}. Lance « pnpm fingerprints ».`);
+  }
+  try {
+    return (JSON.parse(fs.readFileSync(file, "utf-8")) as string[]).map(fromHex);
+  } catch (error) {
+    throw new Error(`Fichier abîmé : ${file}`, { cause: error });
+  }
 }
 
 export async function createDetector({
   threshold,
+  readAbove,
   cacheDir,
 }: DetectorOptions = {}): Promise<Detector> {
   return buildDetector({
     embed: await createEmbed(cacheDir),
+    readText: readAbove === 1 ? undefined : await createReader(cacheDir),
     model: loadModel(),
     known: loadKnownScams(),
-    ...(threshold === undefined ? {} : { threshold }),
+    threshold,
+    readAbove,
   });
+}
+
+function checkOption(name: string, value: number): void {
+  if (!(Number.isFinite(value) && value >= 0 && value <= 1)) {
+    throw new RangeError(`${name} doit être un nombre entre 0 et 1, pas ${value}`);
+  }
+}
+
+// S'arrête dès que les indices suffisent : lire toute l'image est long
+async function readSignals(readText: ReadText, frames: Bitmap[]): Promise<Set<Signal>> {
+  const signals = new Set<Signal>();
+  for (const frame of frames) {
+    for await (const line of readText(frame)) {
+      for (const signal of signalsIn(line)) signals.add(signal);
+      if (isSuspicious(signals)) return signals;
+    }
+  }
+  return signals;
+}
+
+// Deux preuves pour répondre scam. Sans texte lu (null), l'apparence décide seule.
+export function decide(
+  score: number,
+  signals: ReadonlySet<Signal> | null,
+  threshold = SCAM_THRESHOLD,
+): Level {
+  const looksScam = score > threshold;
+  if (signals === null) return looksScam ? "scam" : "legit";
+  const readsScam = isSuspicious(signals);
+  if (looksScam && readsScam) return "scam";
+  return looksScam || readsScam ? "doubt" : "legit";
 }
 
 export function buildDetector({
   embed,
+  readText,
   model,
   known,
   threshold = SCAM_THRESHOLD,
+  readAbove = READ_ABOVE,
 }: {
   embed: Embed;
+  readText?: ReadText | undefined; // absent : l'apparence décide seule
   model: LinearClassifierModel;
   known: Fingerprint[];
-  threshold?: number;
+  threshold?: number | undefined;
+  readAbove?: number | undefined;
 }): Detector {
+  checkOption("threshold", threshold);
+  checkOption("readAbove", readAbove);
   return {
     async check(input) {
-      const image = await loadImage(input).catch((error: Error) => {
+      const frames = await loadFrames(input).catch((error: Error) => {
         throw new UnreadableImageError(error.message, { cause: error });
       });
-      if (known.length > 0 && isKnown(known, await fingerprintsOf(image))) {
-        return { score: 1, isScam: true, known: true };
+      for (const frame of frames) {
+        if (known.length > 0 && isKnown(known, await fingerprintsOf(frame))) {
+          return { score: 1, level: "scam", isScam: true, known: true, reasons: [] };
+        }
       }
 
       const vectors: number[][] = [];
-      for (const view of await viewsOf(image)) vectors.push(await embed(view));
+      for (const frame of frames) {
+        for (const view of await viewsOf(frame)) vectors.push(await embed(view));
+      }
       const score = scoreViews(model, vectors);
-      return { score, isScam: score > threshold, known: false };
+      const signals =
+        readText && score > Math.min(readAbove, threshold)
+          ? await readSignals(readText, frames)
+          : null;
+      const level = decide(score, signals, threshold);
+      return {
+        score,
+        level,
+        isScam: level === "scam",
+        known: false,
+        reasons: [...(signals ?? [])],
+      };
     },
   };
 }

@@ -17,7 +17,7 @@ const BACKGROUND = "#808080";
 const MAX_SIDE = 1200;
 
 // Une image minuscule une fois compressée peut contenir des milliards de pixels
-const MAX_PIXELS = 100_000_000;
+export const MAX_PIXELS = 100_000_000;
 
 // Écart de couleur toléré dans un bord uni (la compression le rend irrégulier)
 const BORDER_TOLERANCE = 20;
@@ -41,9 +41,10 @@ export async function toBitmap(image: Sharp): Promise<Bitmap> {
   return { data, width: info.width, height: info.height };
 }
 
-export async function loadImage(input: ImageInput): Promise<Bitmap> {
+// « page » : numéro de l'image à lire dans une animation
+export async function loadImage(input: ImageInput, page = 0): Promise<Bitmap> {
   return toBitmap(
-    sharp(input, { limitInputPixels: MAX_PIXELS })
+    sharp(input, { limitInputPixels: MAX_PIXELS, page })
       .rotate() // applique l'orientation EXIF
       .resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true })
       .flatten({ background: BACKGROUND }),

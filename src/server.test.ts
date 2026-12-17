@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
 
-import { type Detector, UnreadableImageError } from "./detector.js";
+import { type Detector, UnreadableImageError, type Verdict } from "./detector.js";
 import { createServer } from "./server.js";
 
-const verdict = { score: 0.97, isScam: true, known: false };
+const verdict: Verdict = {
+  score: 0.97,
+  level: "scam",
+  isScam: true,
+  known: false,
+  reasons: ["bonus", "amount"],
+};
 
 async function start(t: TestContext, check: Detector["check"], limits = {}) {
   const server = createServer({ check }, limits);
@@ -86,4 +93,21 @@ test("GET /health répond, le reste donne 404 ou 405", async (t) => {
   assert.equal((await fetch(`${url}/health`)).status, 200);
   assert.equal((await fetch(`${url}/autre`)).status, 404);
   assert.equal((await fetch(`${url}/check`)).status, 405);
+});
+
+test("une adresse invalide donne 400 sans arrêter le serveur", async (t) => {
+  const url = await start(t, async () => verdict);
+  const { hostname, port } = new URL(url);
+  // fetch corrigerait l'adresse avant de l'envoyer
+  const status = await new Promise((resolve, reject) => {
+    http
+      .get({ hostname, port, path: "//", timeout: 2000 }, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      })
+      .on("timeout", () => reject(new Error("pas de réponse")))
+      .on("error", reject);
+  });
+  assert.equal(status, 400);
+  assert.equal((await fetch(`${url}/health`)).status, 200);
 });
