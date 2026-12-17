@@ -62,7 +62,7 @@ Une image est analysée une seule fois. Sont ignorés :
 - les fenêtres de navigation privée ;
 - les images fabriquées par la page elle-même (adresses en `blob:`).
 
-Les images sont analysées une par une. Sur un petit processeur (Intel N100), compte environ 5 secondes par image et 450 Mo de mémoire pendant l'analyse, le double si deux navigateurs l'utilisent en même temps. Au-delà de 500 images en attente, les plus anciennes sont abandonnées.
+Les images sont analysées une par une. Sur un petit processeur (Intel N100), compte environ 2 secondes par image et 250 Mo de mémoire pendant l'analyse, le double si deux navigateurs l'utilisent en même temps. Au-delà de 500 images en attente, les plus anciennes sont abandonnées.
 
 Un scam que le détecteur prend pour une image normale n'est pas mis de côté : ajoute-le avec le clic droit.
 

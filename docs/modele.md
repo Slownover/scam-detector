@@ -3,7 +3,7 @@
 ## Fonctionnement
 
 1. **Scams connus** : l'image est comparée aux [empreintes](#les-scams-connus) des scams déjà répertoriés. Si c'est une copie, la réponse est `scam` et l'analyse s'arrête là.
-2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone.
+2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone. Les carrés ne sont pas analysés quand l'image entière a un score inférieur à 0,01 : sur 868 images, ils n'y changeaient aucune réponse.
 3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
 4. **Apparence** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
 5. **Texte** : PP-OCRv6 lit les lignes de l'image, des plus grandes aux plus petites. La lecture s'arrête dès que les [indices](#les-indices-dans-le-texte) suffisent, ou après 40 lignes.
@@ -18,7 +18,7 @@
 
 Seule la quatrième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko.
 
-Sur un petit processeur (Intel N100), l'apparence prend une à deux secondes et le texte une à cinq. Reconnaître un scam connu prend moins d'une demi-seconde.
+Sur un petit processeur (Intel N100), une image prend en général une à deux secondes, texte compris. Reconnaître un scam connu prend moins d'une demi-seconde.
 
 ### Pourquoi lire le texte
 
