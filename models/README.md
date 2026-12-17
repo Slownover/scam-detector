@@ -10,7 +10,7 @@ Il contient les poids du détecteur de scams. C'est une régression logistique a
 { "weights": [384 nombres], "bias": nombre }
 ```
 
-Le fichier ne contient ni image, ni nom d'image, ni description d'image individuelle. DINOv2 n'est pas inclus : il est téléchargé depuis Hugging Face au premier lancement.
+Le fichier ne contient ni image, ni nom d'image, ni description d'image individuelle. DINOv2 n'est pas inclus : il est téléchargé depuis Hugging Face au premier lancement, comme [PP-OCRv6 tiny](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx) (licence Apache 2.0), qui lit le texte.
 
 ## `known-scams.json`
 
@@ -20,7 +20,7 @@ Le calcul est dans [src/fingerprint.ts](../src/fingerprint.ts). Une empreinte ca
 
 ## Utiliser les poids avec ce projet
 
-Le plus simple est de passer par le [module ou le serveur](../README.md) : ils font toutes les étapes ci-dessous, et utilisent les empreintes.
+Le plus simple est de passer par le [module ou le serveur](../README.md) : ils font toutes les étapes ci-dessous, utilisent les empreintes et lisent aussi le texte.
 
 ## Utiliser les poids dans un autre programme
 
@@ -37,13 +37,13 @@ Il faut reproduire exactement ces étapes, sinon les scores n'ont pas de sens :
    5. Calculer `1 / (1 + exp(-(weights · vecteur + bias)))`.
 5. Le score de l'image est le plus élevé de ses vues.
 
-Au-dessus de 0,8, l'image est considérée comme un scam. Le code de référence est dans [src/views.ts](../src/views.ts) et [src/utils.ts](../src/utils.ts).
+Au-dessus de 0,8, l'apparence de l'image est suspecte. Sans la lecture du texte, ce score se trompe souvent sur les photos d'écran. Le code de référence est dans [src/views.ts](../src/views.ts) et [src/utils.ts](../src/utils.ts).
 
 ## Usage prévu et limites
 
 Le modèle sert à aider la modération de serveurs Discord. Il connaît surtout les faux casinos crypto, les faux posts de célébrités et les faux retraits d'argent.
 
-Il se trompe parfois, en particulier sur les captures d'écran sombres : ne sanctionne personne sur son seul avis. Les résultats mesurés et les limites sont détaillés dans [docs/modele.md](../docs/modele.md).
+Il se trompe parfois, en particulier sur les photos d'écran : ne sanctionne personne sur son seul avis. Les résultats mesurés et les limites sont détaillés dans [docs/modele.md](../docs/modele.md).
 
 Une grande partie des scams d'entraînement et des empreintes vient de la base communautaire maintenue par **DJJEWL**.
 

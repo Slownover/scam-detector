@@ -1,6 +1,6 @@
 # scam-detector
 
-Détecte les images de scam qui circulent sur Discord : faux casinos crypto, faux posts de célébrités, faux retraits d'argent. Le programme donne à chaque image un score de 0 à 1 ; au-dessus de 0,8, elle est considérée comme un scam.
+Détecte les images de scam qui circulent sur Discord : faux casinos crypto, faux posts de célébrités, faux retraits d'argent. Le programme regarde l'apparence de l'image et lit son texte, puis répond `scam`, `doubt` (doute) ou `legit` (normale).
 
 Tout tourne en local, sans carte graphique ni API payante. Il s'utilise dans un bot [en TypeScript ou JavaScript](#dans-un-bot-typescript-ou-javascript), ou [dans un autre langage](#dans-un-autre-langage) grâce à un petit serveur.
 
@@ -27,18 +27,34 @@ import { createDetector } from "scam-detector";
 const detector = await createDetector();
 
 // Pour chaque image : son contenu (Buffer) ou le chemin d'un fichier
-const { score, isScam, known } = await detector.check(image);
+const { level, reasons } = await detector.check(image);
+
+if (level === "scam") {
+  // L'apparence et le texte sont suspects : tu peux supprimer
+} else if (level === "doubt") {
+  // Un seul des deux l'est : préviens un modérateur
+}
 ```
 
 | Réponse | Sens |
 |---|---|
-| `score` | De 0 (image normale) à 1 (scam) |
-| `isScam` | `true` si le score dépasse le seuil |
-| `known` | `true` si l'image est la copie d'un scam déjà répertorié. Le score vaut alors 1 |
+| `level` | `scam`, `doubt` ou `legit` |
+| `isScam` | `true` si `level` vaut `scam` |
+| `reasons` | [Indices trouvés dans le texte](docs/modele.md#les-indices-dans-le-texte), par exemple `["withdrawal", "amount"]` |
+| `score` | Apparence seule, de 0 (normale) à 1 (scam) |
+| `known` | `true` si l'image est la copie d'un scam déjà répertorié. `level` vaut alors `scam` |
 
-`check` lève une `UnreadableImageError` si le fichier n'est pas une image lisible.
+`check` lève une `UnreadableImageError` si le fichier n'est pas une image lisible. Dans une image animée, jusqu'à quatre moments différents sont analysés.
 
-`createDetector` accepte deux options : `threshold`, le [seuil](docs/modele.md#choisir-le-seuil), et `cacheDir`, le dossier où garder DINOv2 (par défaut `.cache/scam-detector` dans ton dossier personnel). DINOv2, le modèle qui analyse les images, pèse 24 Mo et se télécharge au premier lancement.
+`createDetector` accepte trois options :
+
+| Option | Effet | Par défaut |
+|---|---|---|
+| `threshold` | [Seuil](docs/modele.md#choisir-le-seuil) à partir duquel l'apparence est suspecte | `0.8` |
+| `readAbove` | Score à partir duquel le texte est lu : `0` pour toutes les images, `1` pour aucune. Sans lecture, l'apparence décide seule | `0` |
+| `cacheDir` | Dossier où garder les modèles | `.cache/scam-detector` dans ton dossier personnel |
+
+Les modèles (DINOv2 pour l'apparence, PP-OCRv6 pour le texte) pèsent 30 Mo et se téléchargent au premier lancement.
 
 ## Dans un autre langage
 
@@ -56,17 +72,17 @@ curl --data-binary @image.png http://127.0.0.1:3000/check
 ```
 
 ```json
-{ "score": 0.97, "isScam": true, "known": false }
+{ "score": 0.97, "level": "scam", "isScam": true, "known": false, "reasons": ["bonus", "amount"] }
 ```
 
 | Code | Sens |
 |---|---|
 | 200 | Image analysée |
-| 400 | Image manquante ou illisible |
+| 400 | Adresse invalide, image manquante ou illisible |
 | 413 | Plus de 25 Mo |
 | 503 | Plus de 20 images en attente : réessaie plus tard |
 
-`GET /health` répond 200 quand le serveur est prêt. Les variables d'environnement `PORT`, `HOST` et `CACHE_DIR` changent le port, l'adresse d'écoute et le dossier de DINOv2.
+`GET /health` répond 200 quand le serveur est prêt. Les variables d'environnement `PORT`, `HOST` et `CACHE_DIR` changent le port, l'adresse d'écoute et le dossier des modèles.
 
 Le serveur n'a pas de mot de passe. Par défaut, seule ta machine peut l'appeler : ne l'expose pas sur Internet.
 
@@ -105,7 +121,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | `pnpm inbox` | Scanne les images de `data/inbox` et garde celles qui sont utiles |
 | `pnpm train` | Évalue puis entraîne le modèle. `models/scam-classifier.json` n'est remplacé que si le nouveau est au moins aussi bon |
 | `pnpm train --db` | Pareil avec la base communautaire, dans `models/scam-classifier-db.json` |
-| `pnpm evaluate` | Compte les erreurs du modèle sur `data/test`, selon le seuil |
+| `pnpm evaluate` | Compte les erreurs sur `data/test`, avec et sans la lecture du texte |
 | `pnpm fingerprints` | Recrée la liste des scams connus, `models/known-scams.json` |
 | `pnpm serve` | Lance le serveur |
 | `pnpm test` | Lance les tests automatiques |

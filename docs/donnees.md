@@ -7,6 +7,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 | `data/scam` | Images de scam | Oui |
 | `data/legit` | Images normales | Oui |
 | `data/test/scam` et `data/test/legit` | Images réservées à l'évaluation | Jamais |
+| `data/test/hard/legit` | Images normales que le modèle signale souvent à tort, comptées à part | Jamais |
 | `data/inbox` | Images à scanner et à classer | Non |
 | `data/inbox/skipped` | Images déjà bien reconnues, mises de côté | Non |
 | `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
@@ -18,6 +19,11 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 - N'y mets jamais une image présente dans `data/scam` ou `data/legit`, ni une copie à peine modifiée.
 - Privilégie de vraies images postées sur Discord, surtout des captures sombres : ce sont elles qui ressemblent le plus à ce que le modèle verra.
 - L'inbox n'y ajoute rien : dépose ces images à la main.
+- Dans `data/test/legit`, mets des images prises au hasard, sans les choisir. Sinon, le résultat ne dira rien du vrai taux d'erreur. Les images choisies parce qu'elles sont difficiles vont dans `data/test/hard/legit`.
+
+Il en faut beaucoup : 0 erreur sur 40 images veut seulement dire « moins de 9 % d'erreurs », contre « moins de 2 % » sur 200. `pnpm evaluate` affiche cette fourchette.
+
+En décembre 2026, `data/test/scam` contient 208 images, dont 200 tirées au hasard de la base communautaire. Celles qui ressemblaient à `data/scam` avaient été écartées du tirage. `data/test/hard/legit` contient 12 images, surtout des photos d'écran prises au téléphone.
 
 ## Le dossier inbox
 
@@ -46,7 +52,7 @@ L'image n'est gardée que si le modèle se trompe ou doute. Sinon, elle n'a rien
 | `legit` | 0,5 ou moins | Mise de côté |
 | `legit` | plus de 0,5 | Ajoutée à `data/legit` |
 
-Le score est celui du modèle seul. Les [empreintes](modele.md#les-scams-connus) ne sont pas utilisées ici : elles cacheraient les scams que le modèle rate encore.
+Le score est celui de l'apparence seule. Les [empreintes](modele.md#les-scams-connus) et le texte ne sont pas utilisés ici : ils cacheraient les scams que le modèle rate encore.
 
 - **Image ajoutée** : elle est déplacée et renommée d'après son empreinte SHA-256. Si le message dit « il se trompe », vérifie le nom : c'est toujours lui qui l'emporte, même s'il est faux.
 - **Image mise de côté** : elle va dans `data/inbox/skipped`. Tu peux vider ce dossier quand tu veux. Pour l'utiliser quand même, déplace-la à la main dans `data/scam` ou `data/legit`.

@@ -2,18 +2,61 @@
 
 ## Fonctionnement
 
-1. **Scams connus** : l'image est comparée aux [empreintes](#les-scams-connus) des scams déjà répertoriés. Si c'est une copie, le score vaut 1 et l'analyse s'arrête là.
+1. **Scams connus** : l'image est comparée aux [empreintes](#les-scams-connus) des scams déjà répertoriés. Si c'est une copie, la réponse est `scam` et l'analyse s'arrête là.
 2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone.
 3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
-4. **Décision** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
+4. **Apparence** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
+5. **Texte** : PP-OCRv6 lit les lignes de l'image, des plus grandes aux plus petites. La lecture s'arrête dès que les [indices](#les-indices-dans-le-texte) suffisent, ou après 40 lignes.
+6. **Réponse** : il faut deux preuves pour répondre `scam`.
+
+| Apparence suspecte | Texte suspect | Réponse |
+|---|---|---|
+| Oui | Oui | `scam` |
+| Oui | Non | `doubt` |
+| Non | Oui | `doubt` |
+| Non | Non | `legit` |
 
 Seule la quatrième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko.
 
-Sur un petit processeur (Intel N100), analyser une image prend une à deux secondes, et reconnaître un scam connu moins d'une demi-seconde.
+Sur un petit processeur (Intel N100), l'apparence prend une à deux secondes et le texte une à cinq. Reconnaître un scam connu prend moins d'une demi-seconde.
+
+### Pourquoi lire le texte
+
+Le modèle juge l'apparence, pas le contenu. Presque tous les scams qu'il a appris sont des photos d'écran sombre : il signale donc des photos d'écran normales, et rate des captures propres où un humain verrait tout de suite l'arnaque.
+
+| Images de test, au seuil 0,8 | Apparence seule | Apparence et texte |
+|---|---|---|
+| Scams ratés, c'est-à-dire `legit` (sur 208) | 11 | **3** |
+| Scams classés `scam` / `doubt` | 197 / 0 | 196 / 9 |
+| Images normales signalées (sur 40) | 0 | 0 |
+| Images normales difficiles classées `scam` (sur 12) | 9 | **0** |
+| Images normales difficiles classées `doubt` (sur 12) | 0 | 9 |
+
+Mesures de décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu.
+
+Les mêmes scams placés dans une fausse capture de téléphone : 10 ratés au lieu de 30. Leur texte, plus petit, est moins bien lu : 163 sont classés `scam` (au lieu de 178) et 35 `doubt`.
+
+### Les indices dans le texte
+
+Le texte est suspect s'il contient **deux indices différents, dont un propre aux scams** :
+
+| Indice | Sens | Propre aux scams |
+|---|---|---|
+| `withdrawal` | Retrait d'argent réussi | Oui |
+| `bonus` | Code promo, bonus ou récompense à réclamer | Oui |
+| `gambling` | Casino ou paris | Oui |
+| `giveaway` | Distribution d'argent | Oui |
+| `amount` | Somme d'au moins 100 | Non |
+| `crypto` | Cryptomonnaie | Non |
+| `celebrity` | Célébrité souvent imitée | Non |
+
+Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte. Sur les 404 vraies images de `data/legit`, aucune ne l'est. Les mots cherchés sont dans [src/text-signals.ts](../src/text-signals.ts) : complète-les quand un scam passe au travers.
 
 ## Choisir le seuil
 
-Par défaut, une image est un scam au-dessus de 0,8 (constante `SCAM_THRESHOLD` de [src/utils.ts](../src/utils.ts)). Tu peux choisir un autre seuil selon ce que tu fais du résultat :
+Par défaut, l'apparence est suspecte au-dessus de 0,8 (constante `SCAM_THRESHOLD` de [src/utils.ts](../src/utils.ts)). Le plus souvent, il n'y a pas besoin d'y toucher : pour alerter, réagis à `scam` et `doubt` ; pour supprimer automatiquement, réagis seulement à `scam`, et garde une trace de ce qui est supprimé.
+
+Un seuil plus bas signale plus d'images. Voici l'effet sur l'apparence seule :
 
 | Seuil | Images normales signalées (sur 467) | Scams ratés (sur 135) |
 |---|---|---|
@@ -23,10 +66,9 @@ Par défaut, une image est un scam au-dessus de 0,8 (constante `SCAM_THRESHOLD` 
 | 0,90 | 3 | 6 |
 | 0,95 | 1 | 7 |
 
-- **Pour alerter des modérateurs**, 0,7 ou 0,8 convient.
-- **Pour supprimer automatiquement**, prends plutôt 0,95, et garde une trace de ce qui est supprimé.
+Mesures de décembre 2026, en validation croisée, sans les empreintes ni les images difficiles. `pnpm evaluate` affiche le même tableau pour tes images de test.
 
-Mesures de décembre 2026, en validation croisée et sans les empreintes. `pnpm evaluate` affiche le même tableau pour tes images de test.
+`readAbove: 1` désactive la lecture du texte : l'apparence décide alors seule, plus vite mais avec les erreurs ci-dessus. Dans ce cas, prends un seuil de 0,95 pour supprimer automatiquement.
 
 ## Les scams connus
 
@@ -45,7 +87,7 @@ pnpm train
 La commande évalue la méthode, entraîne un nouveau modèle, puis le compare à l'ancien :
 
 1. **Validation croisée** : chaque image de `data/scam` et `data/legit` est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire.
-2. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, l'ancien est gardé. `pnpm train --force` le remplace quand même.
+2. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, ou signale plus d'images normales, l'ancien est gardé. `pnpm train --force` le remplace quand même.
 
 Chaque image est évaluée dans trois situations : nue, entourée de bandes, et placée dans une fausse capture de téléphone. Le modèle apprend aussi des versions de ce genre, mais avec d'autres décors : les captures de l'évaluation sont nouvelles pour lui.
 
@@ -98,8 +140,11 @@ Le fichier `.tgz` est nécessaire : pnpm bloque par défaut la compilation des p
 
 ## Limites connues
 
-- **Captures sombres** : la plupart des scams connus ont un fond sombre. Une page ou une conversation en mode sombre peut être signalée à tort, même si c'est devenu rare : aucune des 40 images de test, dont 6 choisies parce qu'elles sont difficiles. Le meilleur remède est d'ajouter ce genre d'images à `data/legit`, [à la main ou automatiquement](donnees.md#captures-automatiques).
+- **Photos d'écran** : une photo d'écran normale est souvent classée `doubt`, car presque tous les scams connus sont des photos d'écran sombre. En ajouter à `data/legit` n'a pas suffi : le modèle ratait alors plus de scams.
+- **Autres alphabets** : le texte en russe ou en arabe n'est pas lu correctement. Seule l'apparence compte alors, et la réponse est au mieux `doubt`.
+- **Scams sans texte lisible** : pour la même raison, une image floue ou sans texte n'est jamais classée `scam`, sauf si elle est déjà répertoriée.
+- **Vrais casinos et codes promo** : une image normale qui en parle peut être classée `doubt`.
 - **Petit scam dans une grande image** : une capture d'écran de PC où le scam n'occupe qu'un coin peut passer inaperçue. Seules les captures de téléphone ont été testées, et elles étaient simulées.
-- **Nouveaux types de scams** : le modèle reconnaît ce qui ressemble aux exemples connus. Une arnaque très différente peut lui échapper : il rate 2 ou 3 des 8 scams de test, choisis parmi ceux qui ne ressemblent à aucun autre.
+- **Nouveaux types de scams** : le modèle reconnaît ce qui ressemble aux exemples connus. Une arnaque très différente peut lui échapper.
 
-Le score est une aide à la modération. Garde une vérification humaine avant de sanctionner quelqu'un.
+Le résultat est une aide à la modération. Garde une vérification humaine avant de sanctionner quelqu'un.
