@@ -25,7 +25,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 
 Il en faut beaucoup : 0 erreur sur 40 images veut seulement dire « moins de 9 % d'erreurs », contre « moins de 2 % » sur 200. `pnpm evaluate` affiche cette fourchette.
 
-En décembre 2026, `data/test/scam` contient 208 images, dont 200 tirées au hasard de la base communautaire. Celles qui ressemblaient à `data/scam` avaient été écartées du tirage. `data/test/hard/legit` contient 12 images, surtout des photos d'écran prises au téléphone.
+En décembre 2026, `data/test/scam` contient 208 images, dont 200 tirées au hasard de la base communautaire. Celles qui ressemblaient à `data/scam` avaient été écartées du tirage, mais 63 ressemblent pourtant de très près à une image de `data/scam` : sur elles, le test est un peu optimiste. `data/test/legit` contient 115 images. `data/test/hard/legit` contient 25 images : 16 photos d'écran d'hébergeur et 9 images rares, comme des bannières de Discord.
 
 ## Le dossier inbox
 

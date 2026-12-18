@@ -7,14 +7,13 @@
 3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
 4. **Apparence** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
 5. **Texte** : PP-OCRv6 lit les lignes de l'image, des plus grandes aux plus petites. La lecture s'arrête dès que les [indices](#les-indices-dans-le-texte) suffisent, ou après 40 lignes.
-6. **Réponse** : il faut deux preuves pour répondre `scam`.
+6. **Réponse** : il faut deux preuves pour répondre `scam`, un texte suspect et une apparence au-dessus de 0,5. L'apparence seule ne donne que `doubt`, même très suspecte.
 
-| Apparence suspecte | Texte suspect | Réponse |
+| Apparence | Texte suspect | Texte normal |
 |---|---|---|
-| Oui | Oui | `scam` |
-| Oui | Non | `doubt` |
-| Non | Oui | `doubt` |
-| Non | Non | `legit` |
+| Au-dessus de 0,8 | `scam` | `doubt` |
+| Entre 0,5 et 0,8 | `scam` | `legit` |
+| 0,5 ou moins | `doubt` | `legit` |
 
 Seule la quatrième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko.
 
@@ -27,12 +26,14 @@ Le modèle juge l'apparence, pas le contenu. Presque tous les scams qu'il a appr
 | Images de test, au seuil 0,8 | Apparence seule | Apparence et texte |
 |---|---|---|
 | Scams ratés, c'est-à-dire `legit` (sur 208) | 15 | **3** |
-| Scams classés `scam` / `doubt` | 193 / 0 | 192 / 13 |
-| Images normales signalées (sur 40) | 0 | 0 |
-| Images normales difficiles classées `scam` (sur 12) | 5 | **0** |
-| Images normales difficiles classées `doubt` (sur 12) | 0 | 5 |
+| Scams classés `scam` / `doubt` | 193 / 0 | 202 / 3 |
+| Images normales signalées (sur 115) | 0 | 0 |
+| Images normales difficiles classées `scam` (sur 25) | 18 | **0** |
+| Images normales difficiles classées `doubt` (sur 25) | 0 | 18 |
 
 Mesures de décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu.
+
+Avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondre `scam`. Quand il fallait 0,8, 10 de ces scams de test restaient en `doubt` (192 / 13), ainsi que 6 des 159 scams d'entraînement, notés par des modèles qui ne les avaient pas appris. Aucune image normale ne devient `scam` : les 7 images de `data/legit` dont le texte est suspect ont une apparence d'au plus 0,17.
 
 Placés dans une fausse capture de téléphone, les mêmes scams sont ratés 5 fois par l'apparence seule. Leur texte, plus petit, est moins bien lu : avec le modèle précédent, 35 n'étaient classés que `doubt`. Cette mesure n'a pas été refaite.
 
@@ -50,7 +51,7 @@ Le texte est suspect s'il contient **deux indices différents, dont un propre au
 | `crypto` | Cryptomonnaie | Non |
 | `celebrity` | Célébrité souvent imitée | Non |
 
-Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte. Sur les 404 vraies images de `data/legit`, aucune ne l'est. Les mots cherchés sont dans [src/text-signals.ts](../src/text-signals.ts) : complète-les quand un scam passe au travers.
+Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte. Sur les 494 images de `data/legit`, 7 le sont. Les mots cherchés sont dans [src/text-signals.ts](../src/text-signals.ts) : complète-les quand un scam passe au travers.
 
 ## Choisir le seuil
 
@@ -107,7 +108,7 @@ En décembre 2026, 13 scams et 7 photos de consoles ont été ajoutés au même 
 Le recalage corrige ce glissement, mais pas entièrement. Le seuil est placé au-dessus de 98,5 % des images normales de `data/legit`. Plus elles comptent d'images difficiles, plus il monte :
 
 - **Préfère la variété.** Des images normales différentes apprennent plus au modèle que dix photos de la même console.
-- **Mets les quasi-doublons de côté.** Une image très proche d'images déjà apprises peut aller dans `data/test/hard/legit` : elle y mesure les progrès sans décaler le seuil.
+- **Apprends chaque genre d'image une fois, pas dix.** Une image courante sur ton Discord, comme une console d'hébergeur photographiée, doit être dans `data/legit`. Une fois ce genre appris, les suivantes vont dans `data/test/hard/legit` : elles y mesurent les progrès sans décaler le seuil. En décembre 2026, sans les 21 photos de consoles de `data/legit`, le modèle signalait 3 des 115 images normales tirées au hasard, toutes des consoles. Avec 16 photos de plus, il n'en signalait pas moins, mais les erreurs de test passaient de 36 à 106.
 - **Les chiffres de la validation croisée montent quand l'examen se durcit.** Une image difficile de plus compte aussi dans l'examen. Seule la comparaison sur `data/test` mesure si le modèle a progressé.
 
 ### Pourquoi apprendre des versions modifiées
