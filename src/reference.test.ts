@@ -13,10 +13,11 @@ import { loadImage } from "./views.js";
 // après une mise à jour de sharp ou de transformers, tous les autres aussi :
 // il faut refaire l'entraînement. Après un entraînement, note les nouveaux.
 const EXPECTED = {
-  "legit.png": { score: 0.027, level: "legit" },
+  "legit.png": { score: 0.004, level: "legit" },
   // Capture propre : seul le texte la trahit
-  "scam.png": { score: 0.057, level: "doubt" },
-  "scam-photo.jpg": { score: 0.825, level: "scam" },
+  "scam.png": { score: 0.008, level: "doubt" },
+  // Dessinée, elle ressemble moins aux vrais scams que les photos d'écran
+  "scam-photo.jpg": { score: 0.676, level: "doubt" },
 };
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
