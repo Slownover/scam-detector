@@ -1,7 +1,9 @@
-# Seuls les poids et les empreintes sont partagés. Les autres fichiers restent locaux :
-# certains contiennent des noms d'images.
+# Seuls les poids, les empreintes et les crédits sont partagés. Les autres fichiers
+# restent locaux : certains contiennent des noms d'images. CREDITS.md n'en contient
+# aucun : les images ajoutées à la main y sont seulement comptées.
 *
 !.gitignore
 !README.md
 !scam-classifier.json
 !known-scams.json
+!CREDITS.md
