@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { labelFromName } from "./labels.js";
@@ -8,6 +11,7 @@ import {
   extensionOf,
   inboxName,
   isAllowedCommonsLicense,
+  loadSeen,
   openverseSearchUrl,
   parseCommons,
   parseOpenverse,
@@ -107,4 +111,23 @@ test("les URL de recherche restent dans les limites des plateformes", () => {
 
 test("stripHtml retire les balises et les entités courantes", () => {
   assert.equal(stripHtml("<b>A</b> &amp; B  &quot;c&quot;"), 'A & B "c"');
+});
+
+test("loadSeen reprend seen.txt et le journal de provenance, sans planter", (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "scam-detector-"));
+  t.after(() => fs.rmSync(folder, { recursive: true }));
+  const seenFile = path.join(folder, "seen.txt");
+  const provenance = path.join(folder, "provenance.jsonl");
+  assert.equal(loadSeen(seenFile, provenance).size, 0);
+
+  fs.writeFileSync(seenFile, "commons:1\r\ncommons:2\r\n\r\n");
+  fs.writeFileSync(
+    provenance,
+    JSON.stringify({ source: "openverse", id: "abc" }) + "\nligne abîmée\n",
+  );
+  assert.deepEqual([...loadSeen(seenFile, provenance)].sort(), [
+    "commons:1",
+    "commons:2",
+    "openverse:abc",
+  ]);
 });

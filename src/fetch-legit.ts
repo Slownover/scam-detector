@@ -10,6 +10,7 @@ import {
   commonsSearchUrl,
   extensionOf,
   inboxName,
+  loadSeen,
   openverseSearchUrl,
   openverseToken,
   parseCommons,
@@ -19,6 +20,10 @@ import { listImages, sha256 } from "./utils.js";
 
 const INBOX = "./data/inbox";
 const PROVENANCE = path.join(INBOX, "provenance.jsonl");
+// Une clé « source:id » par ligne : images déjà récupérées ou écartées
+const SEEN = path.join(INBOX, "seen.txt");
+// Pages de 20 résultats : Openverse coupe à 240 sans clé, Commons va plus loin
+const MAX_PAGES: Record<Source, number> = { commons: 50, openverse: 12 };
 const KNOWN = [
   "./data/scam",
   "./data/legit",
@@ -72,8 +77,7 @@ async function* search(
   fetcher: Fetcher,
   token: string | null,
 ): AsyncGenerator<Candidate> {
-  // Openverse limite les recherches sans clé à 240 résultats
-  for (let page = 0; page < 12; page++) {
+  for (let page = 0; page < MAX_PAGES[source]; page++) {
     const url =
       source === "commons"
         ? commonsSearchUrl(query, page * 20)
@@ -140,7 +144,7 @@ async function main(): Promise<void> {
   fs.mkdirSync(INBOX, { recursive: true });
   const fetcher = politeFetcher();
   const have = knownHashes();
-  const seen = new Set<string>();
+  const seen = loadSeen(SEEN, PROVENANCE);
 
   const { OPENVERSE_CLIENT_ID: id, OPENVERSE_CLIENT_SECRET: secret } =
     process.env;
@@ -166,8 +170,10 @@ async function main(): Promise<void> {
           continue;
         }
         const data = await download(candidate, fetcher).catch(() => null);
-        const ext = data && extensionOf(data);
-        if (!data || !ext) continue;
+        if (!data) continue; // échec de téléchargement : elle sera retentée
+        fs.appendFileSync(SEEN, key + "\n");
+        const ext = extensionOf(data);
+        if (!ext) continue;
         const hash = sha256(data);
         if (have.has(hash)) continue;
         have.add(hash);

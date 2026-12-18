@@ -1,3 +1,5 @@
+import fs from "fs";
+
 // Plateformes qui autorisent ce téléchargement : API publique, images sous
 // licence libre. Unsplash (entraînement de modèles interdit), Pexels (collecte
 // pour le machine learning interdite) et Pixabay (téléchargements massifs
@@ -179,4 +181,24 @@ export async function openverseToken(
   if (!response.ok)
     throw new Error(`Openverse a refusé la clé (HTTP ${response.status})`);
   return ((await response.json()) as { access_token: string }).access_token;
+}
+
+// Images déjà vues : clés « source:id » de seen.txt, plus celles du journal
+// de provenance (téléchargées avant l'existence de seen.txt)
+export function loadSeen(
+  seenFile: string,
+  provenanceFile: string,
+): Set<string> {
+  const lines = (file: string) =>
+    fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/) : [];
+  const seen = new Set(lines(seenFile).filter(Boolean));
+  for (const line of lines(provenanceFile)) {
+    try {
+      const { source, id } = JSON.parse(line) as Candidate;
+      seen.add(`${source}:${id}`);
+    } catch {
+      // ligne vide ou abîmée : ignorée
+    }
+  }
+  return seen;
 }

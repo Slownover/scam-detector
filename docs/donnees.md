@@ -2,16 +2,16 @@
 
 Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui exclut son contenu.
 
-| Dossier | Contenu | Utilisé par l'entraînement |
-|---|---|---|
-| `data/scam` | Images de scam | Oui |
-| `data/legit` | Images normales | Oui |
-| `data/test/scam` et `data/test/legit` | Images réservées à l'évaluation | Jamais |
-| `data/test/hard/legit` | Images normales que le modèle signale souvent à tort, comptées à part | Jamais |
-| `data/inbox` | Images à scanner et à classer | Non |
-| `data/inbox/skipped` | Images déjà bien reconnues, mises de côté | Non |
-| `data/review` | Images mises de côté par [l'extension](extension.md), à revoir | Non |
-| `data/community/images` | Images de la base communautaire | Seulement avec `--db` |
+| Dossier                               | Contenu                                                               | Utilisé par l'entraînement |
+| ------------------------------------- | --------------------------------------------------------------------- | -------------------------- |
+| `data/scam`                           | Images de scam                                                        | Oui                        |
+| `data/legit`                          | Images normales                                                       | Oui                        |
+| `data/test/scam` et `data/test/legit` | Images réservées à l'évaluation                                       | Jamais                     |
+| `data/test/hard/legit`                | Images normales que le modèle signale souvent à tort, comptées à part | Jamais                     |
+| `data/inbox`                          | Images à scanner et à classer                                         | Non                        |
+| `data/inbox/skipped`                  | Images déjà bien reconnues, mises de côté                             | Non                        |
+| `data/review`                         | Images mises de côté par [l'extension](extension.md), à revoir        | Non                        |
+| `data/community/images`               | Images de la base communautaire                                       | Seulement avec `--db`      |
 
 ## Les images de test
 
@@ -47,12 +47,12 @@ Il suffit alors de la renommer, elle est aussitôt reprise.
 
 L'image n'est gardée que si le modèle se trompe ou doute. Sinon, elle n'a rien à lui apprendre :
 
-| Nom | Score | Résultat |
-|---|---|---|
-| `scam` | 0,9 ou plus | Mise de côté |
-| `scam` | moins de 0,9 | Ajoutée à `data/scam` |
-| `legit` | 0,5 ou moins | Mise de côté |
-| `legit` | plus de 0,5 | Ajoutée à `data/legit` |
+| Nom     | Score        | Résultat               |
+| ------- | ------------ | ---------------------- |
+| `scam`  | 0,9 ou plus  | Mise de côté           |
+| `scam`  | moins de 0,9 | Ajoutée à `data/scam`  |
+| `legit` | 0,5 ou moins | Mise de côté           |
+| `legit` | plus de 0,5  | Ajoutée à `data/legit` |
 
 Le score est celui de l'apparence seule. Les [empreintes](modele.md#les-scams-connus) et le texte ne sont pas utilisés ici : ils cacheraient les scams que le modèle rate encore.
 
@@ -129,3 +129,27 @@ Lance ensuite `pnpm fingerprints`, pour que le détecteur reconnaisse ces images
 - Ne pas présenter la base comme la sienne.
 - S'en servir pour la modération de communautés Discord.
 - Signaler à DJJEWL les scams qui n'y sont pas encore.
+
+## Télécharger des images normales
+
+```sh
+pnpm fetch-legit --limit 50
+pnpm inbox
+```
+
+La première commande dépose dans `data/inbox` des images nommées `legit-commons-…` ou `legit-openverse-…`, avec leur licence et leur auteur dans `data/inbox/provenance.jsonl`. La deuxième les scanne et ne garde que celles que le modèle reconnaît mal.
+
+Les recherches visent ce que le modèle rate : captures d'écran sombres, sites, panneaux d'hébergeur, Discord. `--query "texte"` (répétable) remplace la liste, `--source commons|openverse` limite à une plateforme, `--dry-run` liste sans télécharger. Le maximum est de 500 images par lancement.
+
+| Plateforme        | Pourquoi                                | Règles suivies par le script                                                                                                                            |
+| ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wikimedia Commons | API publique, images sous licence libre | `User-Agent` identifié, une requête par seconde                                                                                                         |
+| Openverse         | Moteur d'images sous licence libre      | Mêmes limites, jamais plus de 20 résultats par page. `OPENVERSE_CLIENT_ID` et `OPENVERSE_CLIENT_SECRET` (facultatifs) donnent un quota un peu plus haut |
+
+Seules les licences CC0, domaine public, CC BY et CC BY-SA sont gardées, jamais NC ni ND.
+
+Unsplash (son API interdit l'entraînement de modèles), Pexels (collecte pour le machine learning interdite sans accord) et Pixabay (téléchargements massifs interdits) ne sont pas utilisés.
+
+Chaque image vue est notée dans `data/inbox/seen.txt` : un nouveau lancement saute celles-là et va plus loin dans les résultats. Supprime ce fichier pour tout reprendre depuis le début. Les doublons exacts de `data/` sont aussi ignorés.
+
+Ne lance pas le script en boucle : les plateformes bloquent les abus.
