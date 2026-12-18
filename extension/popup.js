@@ -1,4 +1,4 @@
-import { describeReview, describeWaiting, send } from "./messages.js";
+import { describeProgress, describeReview, describeWaiting, send } from "./messages.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -9,8 +9,20 @@ function setText(element, text) {
 
 let shown;
 
-function show({ state, review }) {
-  shown = { state, review };
+// Une ligne par phrase, remplacées seulement si elles changent
+function setLines(element, lines) {
+  if (element.textContent === lines.join("")) return;
+  element.replaceChildren(
+    ...lines.map((line) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      return paragraph;
+    }),
+  );
+}
+
+function show({ state, review, progress }) {
+  shown = { state, review, progress };
   const { started, ready, paused, waiting, error } = state;
 
   let phase = "Arrêté. Les images ne sont pas analysées.";
@@ -18,6 +30,7 @@ function show({ state, review }) {
   setText($("phase"), phase);
   setText($("waiting"), describeWaiting(waiting));
   setText($("review"), describeReview(review));
+  setLines($("progress"), describeProgress(progress));
   setText($("error"), error ?? "");
   $("error").hidden = !error;
 
@@ -26,7 +39,7 @@ function show({ state, review }) {
   setText($("pause"), paused ? "Reprendre" : "Pause");
   $("pause").hidden = !started || !ready;
 
-  const count = review.scam + review.doubt + review.legit;
+  const count = review.scam + review.doubt + review.legit + (review.random ?? 0);
   setText($("open"), count === 0 ? "Revoir" : `Revoir (${count})`);
   $("open").hidden = count === 0;
 }
@@ -48,6 +61,10 @@ $("open").addEventListener("click", async (event) => {
 });
 
 show(await send("status"));
-chrome.storage.onChanged.addListener(({ state, review }) =>
-  show({ state: state?.newValue ?? shown.state, review: review?.newValue ?? shown.review }),
+chrome.storage.onChanged.addListener(({ state, review, progress }) =>
+  show({
+    state: state?.newValue ?? shown.state,
+    review: review?.newValue ?? shown.review,
+    progress: progress?.newValue ?? shown.progress,
+  }),
 );

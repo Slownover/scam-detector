@@ -5,6 +5,23 @@
 const MIN_BYTES = 5_000;
 export const MAX_BYTES = 20_000_000;
 
+// Part des images de Discord mises de côté pour les tests, quel que soit l'avis
+// du détecteur
+export const SAMPLE_RATE = 0.1;
+
+// Serveurs des pièces jointes et des aperçus : c'est là que le détecteur sert
+const DISCORD = ["discordapp.com", "discordapp.net"];
+
+export function isDiscord(url) {
+  let host;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  return DISCORD.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 function headerOf(headers, name) {
   return headers?.find((header) => header.name.toLowerCase() === name)?.value?.toLowerCase();
 }

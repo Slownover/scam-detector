@@ -7,7 +7,7 @@ import { runHost } from "./host.js";
 import { createReader } from "./ocr.js";
 import { createAnswer } from "./requests.js";
 import { openReview } from "./review.js";
-import { KNOWN_SCAMS_PATH, PROJECT, loadModel } from "./utils.js";
+import { KNOWN_SCAMS_PATH, MODEL_PATH, PROJECT, loadModel } from "./utils.js";
 
 // La sortie standard est réservée aux messages : un seul texte en trop et le
 // navigateur coupe la connexion
@@ -16,7 +16,7 @@ console.log = console.error;
 // Le navigateur a fermé la connexion pendant une réponse
 process.stdout.on("error", () => process.exit());
 
-const data = (folder: string) => path.join(PROJECT, "data", folder);
+const DATA = path.join(PROJECT, "data");
 
 await runHost({
   input: process.stdin,
@@ -24,13 +24,7 @@ await runHost({
   load: async () => {
     const known = loadKnownScams();
     const review = openReview(
-      {
-        review: data("review"),
-        scam: data("scam"),
-        legit: data("legit"),
-        tests: [data("test/scam"), data("test/legit"), data("test/hard/legit")],
-        knownScams: KNOWN_SCAMS_PATH,
-      },
+      { review: path.join(DATA, "review"), data: DATA, knownScams: KNOWN_SCAMS_PATH, model: MODEL_PATH },
       known,
     );
     const loadDetector = async () => {

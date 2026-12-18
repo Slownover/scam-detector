@@ -27,10 +27,17 @@
         <h2 id="verdict"></h2>
         <dl id="details"></dl>
         <p id="hint">Trace un rectangle noir sur chaque information personnelle.</p>
+        <p id="random-hint" hidden>
+          Garde-la même si elle est banale : c'est le hasard qui rend le test juste. Supprime-la
+          seulement si elle est trop personnelle.
+        </p>
         <button type="button" id="undo">Annuler le dernier rectangle</button>
         <div class="actions">
           <button type="button" id="scam">Garder comme scam</button>
           <button type="button" id="legit">Garder comme normale</button>
+          <button type="button" id="hard">Normale difficile (test)</button>
+          <button type="button" id="test-legit" hidden>Test : normale</button>
+          <button type="button" id="test-scam" hidden>Test : scam</button>
           <button type="button" id="delete">Supprimer</button>
           <button type="button" id="skip">Passer</button>
         </div>

@@ -17,7 +17,12 @@ let current = null; // { id, bitmap, rectangles }
 let drawing = null; // rectangle en cours
 let busy = false;
 
+// Boutons selon l'origine de l'image : celles tirées au hasard vont au test
+const TRAINING = ["scam", "legit", "hard"];
+const TESTING = ["test-legit", "test-scam", "random-hint"];
+
 function verdictOf({ level, score }) {
+  if (level === "random") return "Tirée au hasard";
   if (level === "doubt") return "Le détecteur hésite";
   if (score !== null) return "Le détecteur dit : scam";
   return level === "scam" ? "Ajoutée comme scam" : "Ajoutée comme image normale";
@@ -60,6 +65,9 @@ async function show(index) {
   if (!item) return;
 
   $("verdict").textContent = verdictOf(item);
+  const random = item.level === "random";
+  for (const id of TRAINING) $(id).hidden = random;
+  for (const id of TESTING) $(id).hidden = !random;
   $("details").replaceChildren(
     ...detailsOf(item).map(([name, value]) => {
       const group = document.createElement("div");
@@ -114,9 +122,9 @@ async function finish(done, type, fields = {}) {
   else await show(index % items.length);
 }
 
-async function keep(label, done) {
+async function keep(to, done) {
   if (!current) return;
-  const fields = { label };
+  const fields = { to };
   if (current.rectangles.length > 0) {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     fields.image = await toBase64(blob);
@@ -182,6 +190,13 @@ document.addEventListener("keydown", (event) => {
 $("undo").addEventListener("click", undo);
 $("scam").addEventListener("click", () => run(() => keep("scam", "Gardée comme scam.")));
 $("legit").addEventListener("click", () => run(() => keep("legit", "Gardée comme image normale.")));
+$("hard").addEventListener("click", () =>
+  run(() => keep("test/hard/legit", "Gardée comme normale difficile, pour les tests.")),
+);
+$("test-legit").addEventListener("click", () =>
+  run(() => keep("test/legit", "Gardée comme image normale de test.")),
+);
+$("test-scam").addEventListener("click", () => run(() => keep("test/scam", "Gardée comme scam de test.")));
 $("delete").addEventListener("click", () => run(() => finish("Supprimée.", "delete")));
 $("skip").addEventListener("click", () => run(skip));
 

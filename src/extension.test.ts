@@ -11,7 +11,8 @@ import { PROJECT } from "./utils.js";
 const EXTENSION = path.join(PROJECT, "extension");
 const load = (file: string) => import(pathToFileURL(path.join(EXTENSION, file)).href);
 
-const { createQueue, isCandidate } = await load("images.js");
+const { SAMPLE_RATE, createQueue, isCandidate, isDiscord } = await load("images.js");
+const { describeProgress, describeReview } = await load("messages.js");
 
 const response = (changes: { headers?: Record<string, string>; [field: string]: unknown } = {}) => {
   const { headers = { "content-type": "image/png", "content-length": "60000" }, ...rest } = changes;
@@ -49,6 +50,48 @@ test("les icônes, dessins, erreurs et demandes hors d'un onglet sont ignorés",
   ]) {
     assert.equal(isCandidate(response(changes)), false, JSON.stringify(changes));
   }
+});
+
+test("seules les images de Discord sont tirées au sort, une sur dix", () => {
+  for (const url of [
+    "https://cdn.discordapp.com/attachments/1/2/image.png",
+    "https://media.discordapp.net/attachments/1/2/image.webp?width=400",
+    "https://images-ext-1.discordapp.net/external/abc/https/exemple.com/a.jpg",
+  ]) {
+    assert.equal(isDiscord(url), true, url);
+  }
+  for (const url of [
+    "https://discordapp.net.exemple.com/a.png",
+    "https://exemple.com/discordapp.com.png",
+    "https://faux-discordapp.com/a.png",
+    "pas une adresse",
+  ]) {
+    assert.equal(isDiscord(url), false, url);
+  }
+  assert.equal(SAMPLE_RATE, 0.1);
+});
+
+test("la revue compte les images tirées au hasard", () => {
+  assert.equal(describeReview({ scam: 0, doubt: 0, legit: 0, random: 2 }), "À revoir : 2 tirées au hasard.");
+  assert.equal(
+    describeReview({ scam: 1, doubt: 0, legit: 0, random: 1 }),
+    "À revoir : 1 scam, 1 tirée au hasard.",
+  );
+  // Comptes gardés par une version précédente de l'extension
+  assert.equal(describeReview({ scam: 0, doubt: 0, legit: 0 }), "Rien à revoir.");
+});
+
+test("la petite fenêtre dit quand compléter le test et réentraîner", () => {
+  assert.deepEqual(describeProgress({ testLegit: 40, goal: 200, untrained: 14 }), [
+    "Images normales de test : 40 sur 200.",
+    "14 images gardées depuis le dernier entraînement : lance pnpm train.",
+  ]);
+  assert.deepEqual(describeProgress({ testLegit: 200, goal: 200, untrained: 1 }), [
+    "1 image gardée depuis le dernier entraînement : lance pnpm train.",
+  ]);
+  assert.deepEqual(describeProgress({ testLegit: 250, goal: 200, untrained: 0 }), []);
+  // Avant la première réponse du détecteur
+  assert.deepEqual(describeProgress(null), []);
 });
 
 test("une adresse n'est mise en attente qu'une fois", () => {

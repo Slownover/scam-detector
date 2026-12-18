@@ -4,7 +4,7 @@ import { type Detector, type Level, UnreadableImageError, type Verdict } from ".
 import { fingerprintsOf } from "./fingerprint.js";
 import { type Still, stillsOf } from "./frames.js";
 import type { Label } from "./labels.js";
-import type { Review } from "./review.js";
+import { DESTINATIONS, type Destination, type Kind, type Progress, type Review } from "./review.js";
 import { sha256 } from "./utils.js";
 import { loadImage } from "./views.js";
 
@@ -12,7 +12,8 @@ export interface Answer {
   id: unknown; // celui de la demande
   ok: boolean;
   error?: string;
-  review?: Record<Level, number>; // images à revoir
+  review?: Record<Kind, number>; // images à revoir
+  progress?: Progress;
   [field: string]: unknown;
 }
 
@@ -43,6 +44,12 @@ function label(fields: Fields): Label {
   return value;
 }
 
+function destination(fields: Fields): Destination {
+  const value = fields.to;
+  if (!DESTINATIONS.includes(value as Destination)) throw new Error(`Destination inconnue : ${value}`);
+  return value as Destination;
+}
+
 const bytes = (fields: Fields) => Buffer.from(text(fields, "image"), "base64");
 
 // Répond aux demandes de l'extension. Ne lève jamais : l'erreur est dans la réponse.
@@ -57,7 +64,15 @@ export function createAnswer(
   // En mémoire seulement : sur le disque, ce serait une trace de la navigation
   const analysed = new Set<string>();
 
-  async function check(image: Buffer): Promise<Result> {
+  // Le tirage s'arrête quand le test a assez d'images, en comptant celles à revoir
+  function wantsSample(): boolean {
+    const { testLegit, goal } = review.progress();
+    return testLegit + review.counts().random < goal;
+  }
+
+  // « sample » : tirée au sort par l'extension. Elle est gardée quel que soit
+  // l'avis du détecteur, sinon le test ne compterait jamais de fausse alerte.
+  async function check(image: Buffer, sample: boolean): Promise<Result> {
     const hash = sha256(image);
     if (analysed.has(hash)) return "seen";
 
@@ -90,7 +105,8 @@ export function createAnswer(
     if (!worst) return "seen";
 
     const { level, score, reasons } = worst.verdict;
-    if (level !== "legit") await review.add(worst.still, level, { score, reasons });
+    if (sample && wantsSample()) await review.add(worst.still, "random", { score, reasons });
+    else if (level !== "legit") await review.add(worst.still, level, { score, reasons });
     return level;
   }
 
@@ -102,7 +118,7 @@ export function createAnswer(
         return {};
       },
     ],
-    ["check", async (fields) => ({ result: await check(bytes(fields)) })],
+    ["check", async (fields) => ({ result: await check(bytes(fields), fields.sample === true) })],
     [
       "add",
       async (fields) => {
@@ -127,7 +143,7 @@ export function createAnswer(
       "keep",
       async (fields) => {
         const edited = fields.image === undefined ? undefined : bytes(fields);
-        await review.keep(text(fields, "item"), label(fields), edited);
+        await review.keep(text(fields, "item"), destination(fields), edited);
         return {};
       },
     ],
@@ -146,7 +162,13 @@ export function createAnswer(
     try {
       const handle = handlers.get(String(type));
       if (!handle) throw new Error(`Demande inconnue : ${type}`);
-      return { id, ok: true, ...(await handle(fields)), review: review.counts() };
+      return {
+        id,
+        ok: true,
+        ...(await handle(fields)),
+        review: review.counts(),
+        progress: review.progress(),
+      };
     } catch (error) {
       return { id, ok: false, error: (error as Error).message };
     }

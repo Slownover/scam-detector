@@ -1,7 +1,7 @@
 // Toujours en arrière-plan : repère les images, les envoie au détecteur une par
 // une et répond à la petite fenêtre et à la page de revue
 import { createConnection } from "./connection.js";
-import { MAX_BYTES, createQueue, isCandidate, toBase64 } from "./images.js";
+import { MAX_BYTES, SAMPLE_RATE, createQueue, isCandidate, isDiscord, toBase64 } from "./images.js";
 
 // Lancé seulement pour ajouter ou revoir une image, le détecteur est arrêté
 // après ce délai sans demande
@@ -19,7 +19,8 @@ const state = {
   waiting: 0, // images en attente
   error: null,
 };
-let review = { scam: 0, doubt: 0, legit: 0 }; // images à revoir
+let review = { scam: 0, doubt: 0, legit: 0, random: 0 }; // images à revoir
+let progress = null; // images de test et images pas encore apprises
 
 const queue = createQueue();
 let working = false;
@@ -33,7 +34,7 @@ const connection = createConnection({
 });
 
 async function showBadge() {
-  const count = review.scam + review.doubt + review.legit;
+  const count = review.scam + review.doubt + review.legit + (review.random ?? 0);
   await chrome.action.setBadgeText({ text: state.error ? "!" : count > 0 ? String(count) : "" });
 }
 
@@ -51,6 +52,10 @@ async function ask(type, fields) {
       review = answer.review;
       await chrome.storage.local.set({ review });
       await showBadge();
+    }
+    if (answer.progress && JSON.stringify(answer.progress) !== JSON.stringify(progress)) {
+      progress = answer.progress;
+      await chrome.storage.local.set({ progress });
     }
     return answer;
   } finally {
@@ -107,7 +112,9 @@ async function analyse(url) {
     return; // adresse expirée ou accès refusé : rien à faire
   }
   try {
-    await ask("check", { image });
+    // Tirée au sort avant l'avis du détecteur : le test doit aussi contenir
+    // les images normales qu'il signale à tort
+    await ask("check", { image, sample: isDiscord(url) && Math.random() < SAMPLE_RATE });
     if (state.error) await update({ error: null });
   } catch (error) {
     if (state.started) await update({ error: error.message });
@@ -156,8 +163,9 @@ async function createMenus() {
 
 // Le navigateur peut couper puis relancer ce script à tout moment
 async function restore() {
-  const saved = await chrome.storage.local.get("review");
+  const saved = await chrome.storage.local.get(["review", "progress"]);
   review = saved.review ?? review;
+  progress = saved.progress ?? null;
   const { state: previous } = await chrome.storage.session.get("state");
   await chrome.action.setBadgeBackgroundColor({ color: "#f5c211" });
   await chrome.action.setBadgeTextColor({ color: "#1b1d21" });
@@ -171,7 +179,7 @@ async function restore() {
 const restored = restore();
 
 const actions = {
-  status: () => ({ state, review }),
+  status: () => ({ state, review, progress }),
   start,
   stop: () => stop(),
   pause: () => setPaused(true),
