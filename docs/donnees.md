@@ -19,7 +19,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 
 - N'y mets jamais une image présente dans `data/scam` ou `data/legit`, ni une copie à peine modifiée.
 - Privilégie de vraies images postées sur Discord, surtout des captures sombres : ce sont elles qui ressemblent le plus à ce que le modèle verra.
-- L'inbox n'y ajoute rien : dépose ces images à la main.
+- L'inbox n'y ajoute rien. Dépose ces images à la main, ou laisse [l'extension](extension.md#le-tirage-au-hasard) les tirer au hasard sur Discord.
 - Dans `data/test/legit`, mets des images prises au hasard, sans les choisir. Sinon, le résultat ne dira rien du vrai taux d'erreur. Les images choisies parce qu'elles sont difficiles vont dans `data/test/hard/legit`.
 - Beaucoup d'images normales difficiles dans `data/legit` rendent le modèle plus prudent : le seuil monte et il rate plus de scams. Voir [Ajouter des images difficiles](modele.md#ajouter-des-images-difficiles).
 
