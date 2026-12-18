@@ -21,11 +21,16 @@ export type Embed = (image: Bitmap) => Promise<number[]>;
 // apparence banale (score de 0,01) et seul leur texte les trahit
 const READ_ABOVE = 0;
 
+// Avec un texte suspect, l'apparence n'a pas besoin d'atteindre le seuil : sur
+// 208 scams de test, 10 restaient sinon en doubt, et aucune image normale ne
+// passe en scam
+const WITH_TEXT_THRESHOLD = 0.5;
+
 export type Level = "scam" | "doubt" | "legit";
 
 export interface Verdict {
   score: number; // apparence, de 0 (image normale) à 1 (scam)
-  level: Level; // doubt : l'apparence ou le texte est suspect, pas les deux
+  level: Level; // doubt : une seule des deux preuves, l'apparence ou le texte
   isScam: boolean; // level vaut « scam »
   known: boolean; // copie d'un scam déjà répertorié
   reasons: Signal[]; // indices trouvés dans le texte
@@ -100,7 +105,8 @@ async function readSignals(readText: ReadText, frames: Bitmap[]): Promise<Set<Si
   return signals;
 }
 
-// Deux preuves pour répondre scam. Sans texte lu (null), l'apparence décide seule.
+// Deux preuves pour répondre scam : un texte suspect, et une apparence au-dessus
+// de WITH_TEXT_THRESHOLD. Sans texte lu (null), l'apparence décide seule.
 export function decide(
   score: number,
   signals: ReadonlySet<Signal> | null,
@@ -109,7 +115,7 @@ export function decide(
   const looksScam = score > threshold;
   if (signals === null) return looksScam ? "scam" : "legit";
   const readsScam = isSuspicious(signals);
-  if (looksScam && readsScam) return "scam";
+  if (readsScam && score > Math.min(threshold, WITH_TEXT_THRESHOLD)) return "scam";
   return looksScam || readsScam ? "doubt" : "legit";
 }
 

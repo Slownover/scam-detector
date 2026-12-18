@@ -135,6 +135,14 @@ test("il faut l'apparence et le texte pour répondre scam", async () => {
   }
 });
 
+test("avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondre scam", async () => {
+  assert.equal((await fake(0.6, SCAM_TEXT).check()).level, "scam");
+  assert.equal((await fake(0.45, SCAM_TEXT).check()).level, "doubt");
+  assert.equal((await fake(0.6, NORMAL_TEXT).check()).level, "legit");
+  // Un seuil plus bas que 0,5 reste le seul à compter
+  assert.equal((await fake(0.45, SCAM_TEXT, { threshold: 0.4 }).check()).level, "scam");
+});
+
 test("reasons donne les indices lus, et la lecture s'arrête quand ils suffisent", async () => {
   const { check, read } = fake(0.95, SCAM_TEXT);
   assert.deepEqual((await check()).reasons.sort(), ["amount", "withdrawal"]);

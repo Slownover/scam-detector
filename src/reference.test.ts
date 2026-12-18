@@ -17,8 +17,9 @@ const EXPECTED = {
   "legit.png": { score: 0.005, level: "legit" },
   // Capture propre : seul le texte la trahit
   "scam.png": { score: 0.008, level: "doubt" },
-  // Dessinée, elle ressemble moins aux vrais scams que les photos d'écran
-  "scam-photo.jpg": { score: 0.697, level: "doubt" },
+  // Dessinée, elle ressemble moins aux vrais scams que les photos d'écran :
+  // c'est son texte qui la fait passer en scam
+  "scam-photo.jpg": { score: 0.697, level: "scam" },
 };
 
 // Les processeurs ne calculent pas DINOv2 tout à fait pareil : avec AVX-512, sur
