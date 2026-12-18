@@ -4,11 +4,13 @@ import { test } from "node:test";
 import {
   type Example,
   assignFolds,
+  calibration,
   countErrors,
   crossValidate,
   isBetterOrEqual,
   predict,
   scoreViews,
+  shiftScore,
   trainClassifier,
 } from "./classifier.js";
 import { seededRandom } from "./augment.js";
@@ -36,6 +38,44 @@ test("trainClassifier sépare deux catégories même très déséquilibrées", (
 
 test("trainClassifier refuse une seule catégorie", () => {
   assert.throws(() => trainClassifier([{ x: [1], y: 1 }]), /scam et des images/);
+});
+
+test("trainClassifier va au bout de l'apprentissage", () => {
+  // Catégories mêlées : il faut beaucoup de passes pour trouver les bons poids
+  const samples = Array.from({ length: 200 }, (_, i) => {
+    const y = (i % 2) as 0 | 1;
+    return { x: vector(y).map((v, d) => (d === 0 ? v / 10 : v / 5)), y };
+  });
+  const norm = (epochs?: number) =>
+    Math.hypot(...trainClassifier(samples, epochs ? { epochs } : {}).weights);
+  assert.ok(Math.abs(norm() / norm(20_000) - 1) < 0.02);
+});
+
+test("calibration place le seuil au-dessus de 98,5 % des images normales", () => {
+  const legits = Array.from({ length: 1000 }, (_, i) => example(0, [0.7 * (i / 1000)]));
+  const examples = [...legits, example(1, [0.9])];
+  const scores = { plain: examples.map(({ train }) => train[0]![0]!) };
+  const shift = calibration(examples, scores);
+
+  const shifted = scores.plain.map((score) => shiftScore(score, shift));
+  const scored = examples.map(({ y }, i) => ({ y, score: shifted[i]! }));
+  // Marge d'arrondi : l'image placée juste au seuil ne doit pas compter
+  const flagged = countErrors(scored, 0.8 + 1e-9);
+  assert.deepEqual(flagged, { falsePositives: 15, missed: 0 });
+  // Décaler un score ou le biais du modèle revient au même
+  const model = { weights: [1], bias: 0 };
+  const moved = predict({ ...model, bias: shift }, [0.3]);
+  assert.ok(Math.abs(moved - shiftScore(predict(model, [0.3]), shift)) < 1e-12);
+});
+
+test("calibration ne place jamais le seuil sous 0,5 ni au-dessus de 0,95", () => {
+  const thresholdFor = (score: number, threshold: number) => {
+    const examples = Array.from({ length: 10 }, () => example(0));
+    const shift = calibration(examples, { plain: examples.map(() => score) });
+    assert.ok(Math.abs(shiftScore(threshold, shift) - 0.8) < 1e-9, `score ${score}`);
+  };
+  for (const score of [0, 0.001, 0.4]) thresholdFor(score, 0.5);
+  for (const score of [0.99, 1]) thresholdFor(score, 0.95);
 });
 
 test("assignFolds garde les quasi-doublons ensemble et équilibre les paquets", () => {

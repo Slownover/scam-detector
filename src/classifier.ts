@@ -33,7 +33,7 @@ export function predict(model: LinearClassifierModel, x: number[]): number {
   return 1 / (1 + Math.exp(-z));
 }
 
-// Sous ce score, l'image entière suffit : sur 868 images, regarder aussi les
+// Sous ce score, l'image entière suffit : sur 896 images, regarder aussi les
 // carrés n'a changé aucune réponse
 export const CLEARLY_LEGIT = 0.01;
 
@@ -55,10 +55,12 @@ export function toSamples(examples: Example[]): Sample[] {
   return examples.flatMap(({ train, y }) => train.map((x) => ({ x, y })));
 }
 
-// Régression logistique avec régularisation L2, les deux classes pesant autant
+// Régression logistique avec régularisation L2, les deux classes pesant autant.
+// L'élan (méthode de Nesterov) fait en 400 passes ce qui en demanderait des
+// milliers : arrêté trop tôt, le modèle laisse les scores serrés près du seuil.
 export function trainClassifier(
   samples: Sample[],
-  { epochs = 400, learningRate = 0.5, l2 = 0.001 } = {},
+  { epochs = 400, learningRate = 0.5, l2 = 0.001, momentum = 0.9 } = {},
 ): LinearClassifierModel {
   const scams = samples.filter((s) => s.y === 1).length;
   const legits = samples.length - scams;
@@ -68,21 +70,30 @@ export function trainClassifier(
 
   const dim = samples[0]!.x.length;
   const model = { weights: new Array<number>(dim).fill(0), bias: 0 };
+  const speed = { weights: new Array<number>(dim).fill(0), bias: 0 };
 
   for (let epoch = 0; epoch < epochs; epoch++) {
+    // Là où l'élan va mener le modèle : c'est de là que l'erreur est mesurée
+    const ahead = {
+      weights: model.weights.map((w, d) => w + momentum * speed.weights[d]!),
+      bias: model.bias + momentum * speed.bias,
+    };
     const gradW = new Array<number>(dim).fill(0);
     let gradB = 0;
 
     for (const { x, y } of samples) {
-      const err = (predict(model, x) - y) * (0.5 / (y === 1 ? scams : legits));
+      const err = (predict(ahead, x) - y) * (0.5 / (y === 1 ? scams : legits));
       for (let d = 0; d < dim; d++) gradW[d]! += err * x[d]!;
       gradB += err;
     }
 
     for (let d = 0; d < dim; d++) {
-      model.weights[d]! -= learningRate * (gradW[d]! + l2 * model.weights[d]!);
+      const gradient = gradW[d]! + l2 * ahead.weights[d]!;
+      speed.weights[d] = momentum * speed.weights[d]! - learningRate * gradient;
+      model.weights[d]! += speed.weights[d]!;
     }
-    model.bias -= learningRate * gradB;
+    speed.bias = momentum * speed.bias - learningRate * gradB;
+    model.bias += speed.bias;
   }
 
   return model;
@@ -171,6 +182,29 @@ export function crossValidate(examples: Example[]): Record<string, number[]> {
     });
   }
   return scores;
+}
+
+// Part des images normales que l'apparence seule a le droit de signaler
+const FLAGGED_LEGITS = 0.015;
+
+const logit = (p: number): number => Math.log(p / (1 - p));
+
+// Score qu'aurait l'image si on ajoutait « shift » au biais du modèle
+export function shiftScore(score: number, shift: number): number {
+  return 1 / (1 + Math.exp(-logit(score) - shift));
+}
+
+// Décalage à ajouter au biais pour que SCAM_THRESHOLD garde le même sens d'un
+// entraînement à l'autre. Sans lui, chaque image normale qui ressemble à un scam
+// fait baisser tous les scores, et des scams passent sous le seuil.
+// « scores » vient de crossValidate : des images que le modèle n'a pas apprises.
+export function calibration(examples: Example[], scores: Record<string, number[]>): number {
+  const legits = Object.values(scores)
+    .flatMap((situation) => situation.filter((_, i) => examples[i]!.y === 0))
+    .sort((a, b) => b - a);
+  const limit = legits[Math.floor(FLAGGED_LEGITS * legits.length)]!;
+  // Bornes : avec peu d'images, ou trop faciles, la limite ne veut rien dire
+  return logit(SCAM_THRESHOLD) - logit(Math.min(0.95, Math.max(0.5, limit)));
 }
 
 export function countErrors(

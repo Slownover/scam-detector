@@ -2,10 +2,14 @@ import fs from "fs";
 import path from "path";
 
 import {
+  type Errors,
+  type Example,
   type LinearClassifierModel,
+  calibration,
   crossValidate,
   isBetterOrEqual,
   scoreExamples,
+  shiftScore,
   toSamples,
   trainClassifier,
 } from "./classifier.js";
@@ -27,6 +31,13 @@ function save(model: LinearClassifierModel, modelPath: string): void {
   console.log(`Modèle enregistré dans ${modelPath}`);
 }
 
+function compare(title: string, model: LinearClassifierModel, examples: Example[]): Errors[] {
+  const errors = errorsBySituation(examples, scoreExamples(model, examples));
+  console.log(`${title} :`);
+  printErrors(examples, errors);
+  return errors;
+}
+
 const embed = await createEmbed();
 const tests = [
   ...(await loadExamples(embed, "./data/test/scam", 1)),
@@ -41,7 +52,14 @@ const examples = [
   ...(await loadExamples(embed, "./data/legit", 0)),
 ];
 
-const scores = crossValidate(examples);
+const rawScores = crossValidate(examples);
+const shift = calibration(examples, rawScores);
+const scores = Object.fromEntries(
+  Object.entries(rawScores).map(([situation, values]) => [
+    situation,
+    values.map((score) => shiftScore(score, shift)),
+  ]),
+);
 console.log(`\nValidation croisée, au seuil ${SCAM_THRESHOLD} :`);
 printErrors(examples, errorsBySituation(examples, scores));
 examples.forEach(({ source, y }, i) => {
@@ -52,7 +70,8 @@ examples.forEach(({ source, y }, i) => {
 console.log();
 printThresholds(examples, scores);
 
-const model = trainClassifier(toSamples(examples));
+const trained = trainClassifier(toSamples(examples));
+const model = { ...trained, bias: trained.bias + shift };
 
 console.log();
 if (USE_DB) {
@@ -61,12 +80,18 @@ if (USE_DB) {
   console.log("Pas d'images dans data/test, ou pas d'ancien modèle : rien à comparer.");
   save(model, MODEL_PATH);
 } else {
-  const before = errorsBySituation(tests, scoreExamples(loadModel(), tests));
-  const after = errorsBySituation(tests, scoreExamples(model, tests));
-  console.log("Images de test, ancien modèle :");
-  printErrors(tests, before);
-  console.log("Images de test, nouveau modèle :");
-  printErrors(tests, after);
+  const old = loadModel();
+  const before = compare("Images de test, ancien modèle", old, tests);
+  const after = compare("Images de test, nouveau modèle", model, tests);
+  // Pour information : choisies parce qu'un modèle s'y trompait, elles
+  // avantageraient tous les suivants
+  const hard = await loadExamples(embed, "./data/test/hard/legit", 0);
+  if (hard.length > 0) {
+    console.log("\nSans effet sur la décision :");
+    compare("Images normales difficiles, ancien modèle", old, hard);
+    compare("Images normales difficiles, nouveau modèle", model, hard);
+  }
+  console.log();
 
   if (FORCE || isBetterOrEqual(after, before)) {
     save(model, MODEL_PATH);
