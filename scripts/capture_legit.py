@@ -4,12 +4,16 @@
 # ///
 """Capture des pages publiques en mode sombre, comme exemples d'images légitimes.
 
-    uv run scripts/capture_legit.py [--out DOSSIER]
+    uv run scripts/capture_legit.py [--out DOSSIER] [--check]
 
 Le premier lancement installe un Chromium dédié, sans lien avec tes navigateurs.
 Chaque page est ouverte deux fois (PC et téléphone), sans compte ni
 contournement : une page qui refuse l'accès est sautée. Par défaut, les captures vont dans data/inbox avec un nom en
 « legit- », et « pnpm inbox » les range dans data/legit.
+
+Un site qui refuse les robots (robots.txt), les robots d'entraînement d'IA ou
+la fouille de données (tdmrep.json, en-tête ou balise tdm-reservation) est
+sauté. `--check` liste ces sites sans rien capturer ni installer.
 """
 
 import argparse
@@ -18,10 +22,15 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from playwright.async_api import Browser, Error, async_playwright
 
+from site_rules import robots_refusal, tdm_header_refusal, tdmrep_refusal
+
 INBOX = Path(__file__).resolve().parent.parent / "data" / "inbox"
+USER_AGENT = "scam-detector-dataset/2.0 (https://github.com/Slownover/scam-detector)"
 
 # Jamais de site d'arnaque ni de casino : tout ce qui est ici est appris
 # comme légitime.
@@ -117,6 +126,37 @@ def slug(url: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"^https?://(www\.)?", "", url.lower())).strip("-")[:50]
 
 
+def fetch_text(url: str) -> str | None:
+    """Contenu d'un petit fichier du site, ou None s'il est absent ou injoignable.
+
+    Un robots.txt absent autorise tout, comme le prévoit la norme.
+    """
+    try:
+        with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=10) as response:
+            return response.read(1_000_000).decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def site_refusals(urls: list[str]) -> dict[str, str]:
+    """Pour chaque page dont le site refuse, la raison. Un fichier par site, lu une fois."""
+    files: dict[str, tuple[str | None, str | None]] = {}
+    refused: dict[str, str] = {}
+    for url in urls:
+        parts = urlparse(url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        if origin not in files:
+            files[origin] = (
+                fetch_text(f"{origin}/robots.txt"),
+                fetch_text(f"{origin}/.well-known/tdmrep.json"),
+            )
+        robots, tdmrep = files[origin]
+        reason = (robots_refusal(robots, url) if robots else None) or tdmrep_refusal(tdmrep, url)
+        if reason:
+            refused[url] = reason
+    return refused
+
+
 async def capture(browser: Browser, url: str, name: str, out: Path) -> str | None:
     """Enregistre une capture, ou renvoie la raison de l'échec."""
     context = await browser.new_context(color_scheme="dark", locale="fr-FR", **FORMATS[name])
@@ -126,6 +166,12 @@ async def capture(browser: Browser, url: str, name: str, out: Path) -> str | Non
         await page.wait_for_timeout(4_000)
         if response is None or response.status >= 400:
             return f"HTTP {response.status if response else '?'}"
+        reservation = await page.evaluate(
+            "document.querySelector('meta[name=\"tdm-reservation\" i]')?.content ?? null"
+        )
+        reason = tdm_header_refusal(response.headers.get("tdm-reservation"), reservation)
+        if reason:
+            return reason
         title = await page.title()
         if BLOCKED.search(title):
             return f"accès refusé ({title})"
@@ -143,7 +189,25 @@ async def capture(browser: Browser, url: str, name: str, out: Path) -> str | Non
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=INBOX)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="liste les pages dont le site refuse, sans rien capturer",
+    )
     args = parser.parse_args()
+
+    refused = await asyncio.to_thread(site_refusals, PAGES)
+    if args.check:
+        for url, reason in refused.items():
+            print(f"{url} : {reason} (captures : legit-capture-{slug(url)}-*)")
+        print(
+            f"{len(refused)} pages sur {len(PAGES)} refusent. "
+            "L'en-tête et la balise tdm-reservation ne sont lus qu'à la capture."
+        )
+        return
+    for url, reason in refused.items():
+        print(f"Sautée : {url} : {reason}", flush=True)
+    pages = [url for url in PAGES if url not in refused]
     args.out.mkdir(parents=True, exist_ok=True)
 
     # Sans effet s'il est déjà installé
@@ -166,7 +230,7 @@ async def main() -> None:
             else:
                 saved += 1
 
-        await asyncio.gather(*(run(url, name) for url in PAGES for name in FORMATS))
+        await asyncio.gather(*(run(url, name) for url in pages for name in FORMATS))
         await browser.close()
     print(f"{saved} captures enregistrées dans {args.out}")
 

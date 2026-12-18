@@ -28,3 +28,5 @@ jobs:
           path: ~/.cache/scam-detector
           key: models-${{ hashFiles('src/utils.ts', 'src/ocr.ts') }}
       - run: pnpm test
+      # Règles de capture (robots.txt, tdmrep) : bibliothèque standard seulement
+      - run: python3 -m unittest discover -s scripts

@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Images d'essai locales
 /test/
+
+# Python
+__pycache__/
