@@ -3,7 +3,7 @@
 ## Fonctionnement
 
 1. **Scams connus** : l'image est comparée aux [empreintes](#les-scams-connus) des scams déjà répertoriés. Si c'est une copie, la réponse est `scam` et l'analyse s'arrête là.
-2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone. Les carrés ne sont pas analysés quand l'image entière a un score inférieur à 0,01 : sur 868 images, ils n'y changeaient aucune réponse.
+2. **Vues** : les bords unis, comme des bandes noires, sont retirés. Si l'image est allongée, trois carrés sont aussi découpés au début, au milieu et à la fin. Un scam reste ainsi visible dans une capture de téléphone. Les carrés ne sont pas analysés quand l'image entière a un score inférieur à 0,01 : sur 896 images, ils n'y changeaient aucune réponse.
 3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
 4. **Apparence** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
 5. **Texte** : PP-OCRv6 lit les lignes de l'image, des plus grandes aux plus petites. La lecture s'arrête dès que les [indices](#les-indices-dans-le-texte) suffisent, ou après 40 lignes.
@@ -26,15 +26,15 @@ Le modèle juge l'apparence, pas le contenu. Presque tous les scams qu'il a appr
 
 | Images de test, au seuil 0,8 | Apparence seule | Apparence et texte |
 |---|---|---|
-| Scams ratés, c'est-à-dire `legit` (sur 208) | 11 | **3** |
-| Scams classés `scam` / `doubt` | 197 / 0 | 196 / 9 |
+| Scams ratés, c'est-à-dire `legit` (sur 208) | 15 | **3** |
+| Scams classés `scam` / `doubt` | 193 / 0 | 192 / 13 |
 | Images normales signalées (sur 40) | 0 | 0 |
-| Images normales difficiles classées `scam` (sur 12) | 9 | **0** |
-| Images normales difficiles classées `doubt` (sur 12) | 0 | 9 |
+| Images normales difficiles classées `scam` (sur 12) | 5 | **0** |
+| Images normales difficiles classées `doubt` (sur 12) | 0 | 5 |
 
 Mesures de décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu.
 
-Les mêmes scams placés dans une fausse capture de téléphone : 10 ratés au lieu de 30. Leur texte, plus petit, est moins bien lu : 163 sont classés `scam` (au lieu de 178) et 35 `doubt`.
+Placés dans une fausse capture de téléphone, les mêmes scams sont ratés 5 fois par l'apparence seule. Leur texte, plus petit, est moins bien lu : avec le modèle précédent, 35 n'étaient classés que `doubt`. Cette mesure n'a pas été refaite.
 
 ### Les indices dans le texte
 
@@ -56,17 +56,19 @@ Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte.
 
 Par défaut, l'apparence est suspecte au-dessus de 0,8 (constante `SCAM_THRESHOLD` de [src/utils.ts](../src/utils.ts)). Le plus souvent, il n'y a pas besoin d'y toucher : pour alerter, réagis à `scam` et `doubt` ; pour supprimer automatiquement, réagis seulement à `scam`, et garde une trace de ce qui est supprimé.
 
+Chaque entraînement recale les scores pour qu'environ 1,5 % des images normales jamais vues dépassent 0,8. Le seuil garde ainsi le même sens d'un modèle à l'autre (voir [plus bas](#ajouter-des-images-difficiles)).
+
 Un seuil plus bas signale plus d'images. Voici l'effet sur l'apparence seule :
 
-| Seuil | Images normales signalées (sur 467) | Scams ratés (sur 135) |
+| Seuil | Images normales signalées (sur 488) | Scams ratés (sur 148) |
 |---|---|---|
-| 0,50 | 15 | 3 |
-| 0,70 | 5 | 4 |
-| **0,80** | **3** | **4** |
-| 0,90 | 3 | 6 |
-| 0,95 | 1 | 7 |
+| 0,50 | 16 | 4 |
+| 0,70 | 7 | 4 |
+| **0,80** | **3** | **6** |
+| 0,90 | 2 | 20 |
+| 0,95 | 1 | 38 |
 
-Mesures de décembre 2026, en validation croisée, sans les empreintes ni les images difficiles. `pnpm evaluate` affiche le même tableau pour tes images de test.
+Mesures de décembre 2026, en validation croisée, sans les empreintes, sur des images nues. Une trentaine de ces images normales ont été ajoutées parce que le modèle s'y trompait : sur des images prises au hasard, il en signalerait moins. `pnpm evaluate` affiche le même tableau pour tes images de test.
 
 `readAbove: 1` désactive la lecture du texte : l'apparence décide alors seule, plus vite mais avec les erreurs ci-dessus. Dans ce cas, prends un seuil de 0,95 pour supprimer automatiquement.
 
@@ -87,7 +89,8 @@ pnpm train
 La commande évalue la méthode, entraîne un nouveau modèle, puis le compare à l'ancien :
 
 1. **Validation croisée** : chaque image de `data/scam` et `data/legit` est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire.
-2. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, ou signale plus d'images normales, l'ancien est gardé. `pnpm train --force` le remplace quand même.
+2. **Recalage** : ces scores servent à placer le seuil de 0,8 au-dessus de 98,5 % des images normales. Ce point est toujours gardé entre 0,5 et 0,95.
+3. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, ou signale plus d'images normales, l'ancien est gardé. `pnpm train --force` le remplace quand même. Les images normales difficiles sont affichées à part et ne comptent pas : choisies parce que l'ancien modèle s'y trompait, elles avantageraient toujours le nouveau.
 
 Chaque image est évaluée dans trois situations : nue, entourée de bandes, et placée dans une fausse capture de téléphone. Le modèle apprend aussi des versions de ce genre, mais avec d'autres décors : les captures de l'évaluation sont nouvelles pour lui.
 
@@ -95,15 +98,27 @@ L'analyse de chaque image est gardée dans `data/.cache`. Le premier entraîneme
 
 Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
 
+### Ajouter des images difficiles
+
+Une image normale qui ressemble à un scam, comme une photo de console sombre, rend le modèle plus prudent avec tout ce qui lui ressemble. Il ne trie pas moins bien, mais tous ses scores baissent un peu. Avant le recalage, des scams passaient alors sous 0,8.
+
+En décembre 2026, 13 scams et 7 photos de consoles ont été ajoutés au même modèle. Sans recalage, les scams de test ratés passaient de 11 à 20, alors que les scams restaient aussi bien séparés des images normales. Ajouter les 13 scams seuls en faisait rater 9.
+
+Le recalage corrige ce glissement, mais pas entièrement. Le seuil est placé au-dessus de 98,5 % des images normales de `data/legit`. Plus elles comptent d'images difficiles, plus il monte :
+
+- **Préfère la variété.** Des images normales différentes apprennent plus au modèle que dix photos de la même console.
+- **Mets les quasi-doublons de côté.** Une image très proche d'images déjà apprises peut aller dans `data/test/hard/legit` : elle y mesure les progrès sans décaler le seuil.
+- **Les chiffres de la validation croisée montent quand l'examen se durcit.** Une image difficile de plus compte aussi dans l'examen. Seule la comparaison sur `data/test` mesure si le modèle a progressé.
+
 ### Pourquoi apprendre des versions modifiées
 
 Les images normales comptent beaucoup de captures de téléphone, les scams presque aucune. Le premier modèle en avait conclu que « vertical » voulait dire « normal » : un scam entouré de bandes noires ou vu dans une capture de téléphone n'était **jamais** détecté (143 ratés sur 143).
 
 | Scams ratés | Premier modèle | Modèle actuel |
 |---|---|---|
-| Image nue | 4 sur 143 | 4 sur 135 |
-| Avec des bandes | 143 sur 143 | 4 sur 135 |
-| Dans une capture de téléphone | 143 sur 143 | 5 sur 135 |
+| Image nue | 4 sur 143 | 6 sur 148 |
+| Avec des bandes | 143 sur 143 | 6 sur 148 |
+| Dans une capture de téléphone | 143 sur 143 | 3 sur 148 |
 
 Le modèle apprend aussi les trois carrés des images normales, car tous leurs morceaux sont normaux. Sans eux, il signalerait environ 16 images normales sur 507 au lieu de 4.
 
@@ -140,7 +155,7 @@ Le fichier `.tgz` est nécessaire : pnpm bloque par défaut la compilation des p
 
 ## Limites connues
 
-- **Photos d'écran** : une photo d'écran normale est souvent classée `doubt`, car presque tous les scams connus sont des photos d'écran sombre. En ajouter à `data/legit` n'a pas suffi : le modèle ratait alors plus de scams.
+- **Photos d'écran** : une photo d'écran normale est souvent classée `doubt`, car presque tous les scams connus sont des photos d'écran sombre. En ajouter à `data/legit` aide un peu : 5 photos d'écran difficiles sur 12 sont encore signalées par l'apparence, contre 9 avant.
 - **Autres alphabets** : le texte en russe ou en arabe n'est pas lu correctement. Seule l'apparence compte alors, et la réponse est au mieux `doubt`.
 - **Scams sans texte lisible** : pour la même raison, une image floue ou sans texte n'est jamais classée `scam`, sauf si elle est déjà répertoriée.
 - **Vrais casinos et codes promo** : une image normale qui en parle peut être classée `doubt`.

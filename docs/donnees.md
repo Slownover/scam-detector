@@ -21,6 +21,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 - Privilégie de vraies images postées sur Discord, surtout des captures sombres : ce sont elles qui ressemblent le plus à ce que le modèle verra.
 - L'inbox n'y ajoute rien : dépose ces images à la main.
 - Dans `data/test/legit`, mets des images prises au hasard, sans les choisir. Sinon, le résultat ne dira rien du vrai taux d'erreur. Les images choisies parce qu'elles sont difficiles vont dans `data/test/hard/legit`.
+- Beaucoup d'images normales difficiles dans `data/legit` rendent le modèle plus prudent : le seuil monte et il rate plus de scams. Voir [Ajouter des images difficiles](modele.md#ajouter-des-images-difficiles).
 
 Il en faut beaucoup : 0 erreur sur 40 images veut seulement dire « moins de 9 % d'erreurs », contre « moins de 2 % » sur 200. `pnpm evaluate` affiche cette fourchette.
 
