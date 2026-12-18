@@ -11,14 +11,19 @@ import { loadImage } from "./views.js";
 
 // Images dessinées pour le projet, notées par le vrai modèle. Si un score bouge
 // après une mise à jour de sharp ou de transformers, tous les autres aussi :
-// il faut refaire l'entraînement. Après un entraînement, note les nouveaux.
+// il faut refaire l'entraînement. Après un entraînement, note les nouveaux sur
+// le PC : GitHub donne les mêmes.
 const EXPECTED = {
-  "legit.png": { score: 0.004, level: "legit" },
+  "legit.png": { score: 0.005, level: "legit" },
   // Capture propre : seul le texte la trahit
   "scam.png": { score: 0.008, level: "doubt" },
   // Dessinée, elle ressemble moins aux vrais scams que les photos d'écran
-  "scam-photo.jpg": { score: 0.676, level: "doubt" },
+  "scam-photo.jpg": { score: 0.697, level: "doubt" },
 };
+
+// Les processeurs ne calculent pas DINOv2 tout à fait pareil : avec AVX-512, sur
+// le VPS, scam-photo.jpg obtient 0,676 au lieu de 0,697
+const TOLERANCE = 0.03;
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 
@@ -26,7 +31,7 @@ test("les vrais modèles donnent toujours les mêmes réponses aux images témoi
   const detector = await createDetector();
   for (const [name, expected] of Object.entries(EXPECTED)) {
     const { score, level } = await detector.check(path.join(FIXTURES, name));
-    assert.ok(Math.abs(score - expected.score) < 0.02, `${name} : ${score}, ${expected.score} attendu`);
+    assert.ok(Math.abs(score - expected.score) < TOLERANCE, `${name} : ${score}, ${expected.score} attendu`);
     assert.equal(level, expected.level, name);
   }
 });
