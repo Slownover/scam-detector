@@ -29,7 +29,8 @@
     "dist/**/*.d.ts",
     "!dist/**/*.test.*",
     "models/scam-classifier.json",
-    "models/known-scams.json"
+    "models/known-scams.json",
+    "models/CREDITS.md"
   ],
   "engines": {
     "node": ">=22"
@@ -42,6 +43,7 @@
     "fingerprints": "tsc && node dist/build-fingerprints.js",
     "inbox": "tsc && node dist/watch.js",
     "fetch-legit": "tsc && node dist/fetch-legit.js",
+    "credits": "tsc && node dist/write-credits.js",
     "serve": "tsc && node dist/serve.js",
     "extension:install": "tsc && node dist/install-extension.js",
     "extension:uninstall": "tsc && node dist/install-extension.js --uninstall",
