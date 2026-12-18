@@ -80,6 +80,8 @@ La première commande dépose environ 120 images nommées `legit-capture-…` da
 
 - La liste des sites est au début de [scripts/capture_legit.py](../scripts/capture_legit.py). N'y mets ni casino, ni site douteux : tout est appris comme légitime.
 - Les sites qui bloquent les robots ou demandent un compte (X, Reddit, salons Discord) ne peuvent pas être capturés. Ajoute ces images à la main.
+- Un site qui refuse est sauté, avec la raison : `robots.txt` qui interdit la page ou un robot d'entraînement d'IA (`GPTBot`, `CCBot`, `Google-Extended`, `ClaudeBot`), `/.well-known/tdmrep.json`, ou un en-tête ou une balise `tdm-reservation` valant 1. Un `robots.txt` absent autorise tout. Le module de Python ne comprend pas les `*` dans les chemins : une règle de ce genre est ignorée.
+- `uv run scripts/capture_legit.py --check` liste les pages qui refusent, sans rien capturer ni installer. Il ne lit pas l'en-tête ni la balise `tdm-reservation`, vus seulement à la capture. En décembre 2026, 2 pages sur 65 refusaient : Netflix (`robots.txt`) et Mastodon (`GPTBot`). Leurs captures, faites avant cette vérification, restent à retirer de `data/legit` : le nom donné par `--check` (`legit-capture-netflix-com-fr-*`) sert à les retrouver dans `data/inbox/journal.jsonl`, dont le champ `file` donne l'image. Relance ensuite `pnpm train` et `pnpm credits`.
 - Ne relance pas le script sans changer la liste : il produirait presque les mêmes images, qui seraient ajoutées en double.
 - Le premier lancement télécharge un Chromium dédié (environ 300 Mo).
 
@@ -137,19 +139,53 @@ pnpm fetch-legit --limit 50
 pnpm inbox
 ```
 
-La première commande dépose dans `data/inbox` des images nommées `legit-commons-…` ou `legit-openverse-…`, avec leur licence et leur auteur dans `data/inbox/provenance.jsonl`. La deuxième les scanne et ne garde que celles que le modèle reconnaît mal.
+La première commande dépose dans `data/inbox` des images nommées `legit-commons-…`, `legit-openverse-…` ou `legit-rico-…`, avec leur licence, leur auteur et leur empreinte SHA-256 dans `data/inbox/provenance.jsonl`. La deuxième les scanne et ne garde que celles que le modèle reconnaît mal.
 
-Les recherches visent ce que le modèle rate : captures d'écran sombres, sites, panneaux d'hébergeur, Discord. `--query "texte"` (répétable) remplace la liste, `--source commons|openverse` limite à une plateforme, `--dry-run` liste sans télécharger. Le maximum est de 500 images par lancement.
+Les recherches visent ce que le modèle rate : captures d'écran sombres, sites, panneaux d'hébergeur, Discord. `--query "texte"` (répétable) remplace la liste, `--source commons|openverse` limite à une plateforme, `--source rico` tire des captures de Rico (voir plus bas), `--dry-run` liste sans télécharger. Le maximum est de 500 images par lancement.
 
 | Plateforme        | Pourquoi                                | Règles suivies par le script                                                                                                                            |
 | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Wikimedia Commons | API publique, images sous licence libre | `User-Agent` identifié, une requête par seconde                                                                                                         |
 | Openverse         | Moteur d'images sous licence libre      | Mêmes limites, jamais plus de 20 résultats par page. `OPENVERSE_CLIENT_ID` et `OPENVERSE_CLIENT_SECRET` (facultatifs) donnent un quota un peu plus haut |
+| Rico (Voxel51)    | 66 262 captures d'applications Android  | Une ligne à la fois, une requête par seconde, positions tirées au hasard : jamais d'extraction de tout le jeu                                           |
 
 Seules les licences CC0, domaine public, CC BY et CC BY-SA sont gardées, jamais NC ni ND.
+
+### Rico
+
+[Rico](https://huggingface.co/datasets/Voxel51/rico) rassemble des captures de plus de 9 000 applications Android, prises en 2017 (Deka et al., UIST 2017), donc avant le mode sombre d'Android (2019) : peu de captures sombres sont à prévoir. `pnpm fetch-legit --source rico --limit 300` en tire au hasard, car les lignes se suivent par application. `--query` est ignoré, et `--source` sans valeur n'inclut jamais Rico.
+
+Essaie d'abord 300 images, puis `pnpm inbox` : si moins de 3 % sont gardées, Rico n'apprend presque rien au modèle, qui reconnaît déjà les captures ordinaires.
+
+Voxel51 indique CC BY 4.0, mais la source d'origine ne donne aucune licence et les captures montrent des applications d'autres éditeurs. Rico ne sert donc qu'à entraîner, et n'est jamais redistribué.
 
 Unsplash (son API interdit l'entraînement de modèles), Pexels (collecte pour le machine learning interdite sans accord) et Pixabay (téléchargements massifs interdits) ne sont pas utilisés.
 
 Chaque image vue est notée dans `data/inbox/seen.txt` : un nouveau lancement saute celles-là et va plus loin dans les résultats. Supprime ce fichier pour tout reprendre depuis le début. Les doublons exacts de `data/` sont aussi ignorés.
 
 Ne lance pas le script en boucle : les plateformes bloquent les abus.
+
+## Licences et droits
+
+Aucune image n'est publiée : seuls les poids du modèle et des [empreintes](modele.md#les-scams-connus) visuelles le sont. Les images ne servent qu'à l'entraînement.
+
+| Origine                       | Ce que le projet en fait                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Commons et Openverse          | CC0, domaine public, CC BY et CC BY-SA seulement. L'auteur, la page et la licence de chaque image apprise sont crédités     |
+| Rico                          | Entraînement seul, crédité une fois pour tout le jeu (voir [Rico](#rico))                                                   |
+| Captures de sites             | Les sites qui refusent les robots ou la fouille de données sont sautés. Les autres sont comptés dans les crédits, par site  |
+| Images de Discord, à la main  | Comptées dans les crédits, jamais listées                                                                                   |
+| Scams                         | Comptés dans les crédits ; la base de DJJEWL est citée (voir [Règles d'utilisation](#règles-dutilisation))                  |
+
+En France, entraîner un modèle sur des contenus mis en ligne relève de l'exception de fouille de textes et de données (article L122-5-3 du code de la propriété intellectuelle, qui transpose la directive européenne sur le droit d'auteur), tant que le titulaire ne s'y est pas opposé de façon lisible par une machine. Ce n'est pas un avis juridique : demande-en un avant tout usage commercial.
+
+```sh
+pnpm credits
+```
+
+Écrit `models/CREDITS.md` d'après les images présentes dans `data/legit` et `data/scam`. Lance-la chaque fois que tu remplaces le modèle, et commite le fichier avec les poids.
+
+- Ne supprime jamais `data/inbox/provenance.jsonl` ni `data/inbox/journal.jsonl` : ils relient chaque image à son auteur et à sa licence. Une image dont l'origine est perdue est comptée comme « ajoutée à la main ».
+- Les images de `data/test` ne sont pas apprises : elles ne sont pas créditées.
+- Les lignes de `provenance.jsonl` écrites avant le 18 décembre 2026 n'ont pas d'empreinte : l'image est alors retrouvée par le journal ou par son nom.
+- Une licence CC sans adresse dans la provenance reçoit l'adresse officielle de Creative Commons. Les autres (`Public domain`, `PD-self`) n'ont pas de lien.

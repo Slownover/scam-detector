@@ -50,3 +50,5 @@ Une grande partie des scams d'entraînement et des empreintes vient de la base c
 ## Licence
 
 Les poids sont sous licence [Apache 2.0](../LICENSE), comme le reste du projet. Les empreintes sont publiées avec l'accord de DJJEWL.
+
+Les images d'entraînement ne sont pas publiées. Leurs auteurs, leurs licences et les autres sources (Rico, captures de sites) sont dans [CREDITS.md](CREDITS.md).

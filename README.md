@@ -134,10 +134,12 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | `pnpm train --db` | Pareil avec la base communautaire, dans `models/scam-classifier-db.json` |
 | `pnpm evaluate` | Compte les erreurs sur `data/test`, avec et sans la lecture du texte |
 | `pnpm fingerprints` | Recrée la liste des scams connus, `models/known-scams.json` |
+| `pnpm credits` | Écrit `models/CREDITS.md` : d'où viennent les images apprises, avec leurs licences |
 | `pnpm serve` | Lance le serveur |
 | `pnpm extension:install` | Déclare le détecteur aux navigateurs, pour l'extension |
 | `pnpm extension:uninstall` | Retire cette déclaration |
 | `pnpm test` | Lance les tests automatiques |
+| `python -m unittest discover -s scripts` | Teste les règles de capture : `robots.txt` et réservation de la fouille de données |
 | `uv run scripts/capture_legit.py` | Capture des sites connus en mode sombre, comme exemples légitimes |
 | `uv run scripts/download_scams.py` | Télécharge les nouvelles images de la base communautaire |
 | `uv run scripts/dedupe_scams.py` | Supprime les quasi-doublons et les images illisibles de cette base |
