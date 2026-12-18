@@ -1,4 +1,5 @@
 import fs from "fs";
+import { randomInt } from "crypto";
 
 // Plateformes qui autorisent ce téléchargement : API publique, images sous
 // licence libre. Unsplash (entraînement de modèles interdit), Pexels (collecte
@@ -8,7 +9,7 @@ import fs from "fs";
 export const USER_AGENT =
   "scam-detector-dataset/2.0 (https://github.com/Slownover/scam-detector)";
 
-export type Source = "commons" | "openverse";
+export type Source = "commons" | "openverse" | "rico";
 export type Extension = ".jpg" | ".png" | ".webp";
 
 export interface Candidate {
@@ -17,6 +18,7 @@ export interface Candidate {
   url: string;
   page: string; // page de l'image, pour l'attribution
   license: string;
+  licenseUrl: string; // texte de la licence ; vide si l'API n'en donne pas (domaine public)
   author: string;
 }
 
@@ -57,10 +59,14 @@ export function extensionOf(data: Uint8Array): Extension | null {
   return null;
 }
 
+// Partie du nom de fichier qui vient de l'identifiant : lettres et chiffres seulement
+export function inboxId(id: string): string {
+  return id.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
 // « legit » doit rester un mot isolé pour que `pnpm inbox` lise le nom
 export function inboxName(candidate: Candidate, ext: Extension): string {
-  const id = candidate.id.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  return `legit-${candidate.source}-${id}${ext}`;
+  return `legit-${candidate.source}-${inboxId(candidate.id)}${ext}`;
 }
 
 interface CommonsPage {
@@ -72,6 +78,7 @@ interface CommonsPage {
     descriptionurl?: string;
     extmetadata?: {
       LicenseShortName?: { value?: string };
+      LicenseUrl?: { value?: string };
       Artist?: { value?: string };
     };
   }[];
@@ -95,6 +102,7 @@ export function parseCommons(json: unknown): Candidate[] {
       url,
       page: info.descriptionurl ?? "",
       license,
+      licenseUrl: info.extmetadata?.LicenseUrl?.value ?? "",
       author: stripHtml(info.extmetadata?.Artist?.value ?? "inconnu"),
     });
   }
@@ -106,6 +114,7 @@ interface OpenverseResult {
   url?: string;
   license?: string;
   license_version?: string;
+  license_url?: string | null;
   creator?: string | null;
   foreign_landing_url?: string;
   filetype?: string | null;
@@ -129,6 +138,7 @@ export function parseOpenverse(json: unknown): Candidate[] {
       url: item.url,
       page: item.foreign_landing_url ?? "",
       license: `${license}${item.license_version ? ` ${item.license_version}` : ""}`,
+      licenseUrl: item.license_url ?? "",
       author: item.creator ?? "inconnu",
     });
   }
@@ -147,7 +157,7 @@ export function commonsSearchUrl(query: string, offset: number): string {
     gsroffset: String(offset),
     prop: "imageinfo",
     iiprop: "url|mime|extmetadata",
-    iiextmetadatafilter: "LicenseShortName|Artist",
+    iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist",
     iiurlwidth: "1280", // largeur prévue par Wikimedia : les autres sont limitées
   });
   return `${COMMONS_API}?${params}`;
@@ -161,6 +171,91 @@ export function openverseSearchUrl(query: string, page: number): string {
     page_size: "20", // maximum sans clé
   });
   return `${OPENVERSE_API}/images/?${params}`;
+}
+
+// Rico (Deka et al., UIST 2017) : captures d'applications Android, publiées sur
+// Hugging Face par Voxel51 sous CC BY 4.0. La source d'origine ne donne aucune
+// licence et les captures montrent des applications d'autres éditeurs : elles
+// servent à entraîner, jamais à être redistribuées.
+const RICO_PAGE = "https://huggingface.co/datasets/Voxel51/rico";
+const RICO_ROWS_API = "https://datasets-server.huggingface.co/rows";
+
+export function ricoRowsUrl(offset: number, length: number): string {
+  const params = new URLSearchParams({
+    dataset: "Voxel51/rico",
+    config: "default",
+    split: "train",
+    offset: String(offset),
+    length: String(length),
+  });
+  return `${RICO_ROWS_API}?${params}`;
+}
+
+// Nombre de lignes du jeu, ou null si la réponse n'a pas la forme attendue
+export function ricoTotal(json: unknown): number | null {
+  const total = (json as { num_rows_total?: unknown }).num_rows_total;
+  return typeof total === "number" && Number.isInteger(total) && total > 0
+    ? total
+    : null;
+}
+
+interface RicoRow {
+  row?: { image?: { src?: string } };
+}
+
+export function parseRico(json: unknown): Candidate[] {
+  const rows = (json as { rows?: RicoRow[] }).rows ?? [];
+  const found: Candidate[] = [];
+  for (const { row } of rows) {
+    const url = row?.image?.src;
+    // Le nom du fichier est le numéro de la capture, unique dans tout le jeu
+    const id = url?.match(/\/(\d+)\.(?:jpe?g|png|webp)$/i)?.[1];
+    if (!url || !id) continue;
+    found.push({
+      source: "rico",
+      id,
+      url,
+      page: RICO_PAGE,
+      license: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+      author:
+        "Rico (Deka et al., UIST 2017), via Voxel51 ; applications Android de leurs éditeurs",
+    });
+  }
+  return found;
+}
+
+// Les lignes se suivent par application : on tire des positions au hasard, une
+// ligne à la fois. La position 0 sert à connaître la taille du jeu, son image
+// n'est pas gardée. « random(max) » rend un entier de 0 à max - 1.
+const RICO_MAX_DRAWS = 5000;
+
+export async function* randomRico(
+  fetcher: Fetcher,
+  random: (max: number) => number = randomInt,
+): AsyncGenerator<Candidate> {
+  const rows = async (offset: number): Promise<unknown | null> => {
+    const response = await fetcher(ricoRowsUrl(offset, 1));
+    if (!response.ok) {
+      console.warn(`rico : HTTP ${response.status}, requête abandonnée`);
+      return null;
+    }
+    return response.json();
+  };
+
+  const first = await rows(0);
+  const total = first === null ? null : ricoTotal(first);
+  if (total === null) return;
+
+  const used = new Set([0]);
+  for (let draws = 0; used.size < total && draws < RICO_MAX_DRAWS; draws++) {
+    const offset = random(total);
+    if (used.has(offset)) continue;
+    used.add(offset);
+    const json = await rows(offset);
+    if (json === null) return;
+    yield* parseRico(json);
+  }
 }
 
 // Clé facultative : les limites sont un peu plus hautes une fois enregistré

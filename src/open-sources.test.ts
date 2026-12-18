@@ -15,6 +15,10 @@ import {
   openverseSearchUrl,
   parseCommons,
   parseOpenverse,
+  parseRico,
+  randomRico,
+  ricoRowsUrl,
+  ricoTotal,
   stripHtml,
 } from "./open-sources.js";
 
@@ -92,6 +96,7 @@ test("inboxName donne un nom que `pnpm inbox` classe en legit", () => {
     url: "",
     page: "",
     license: "cc0",
+    licenseUrl: "",
     author: "",
   };
   const name = inboxName(candidate, ".png");
@@ -130,4 +135,178 @@ test("loadSeen reprend seen.txt et le journal de provenance, sans planter", (t) 
     "commons:2",
     "openverse:abc",
   ]);
+});
+
+test("parseCommons et parseOpenverse gardent l'adresse du texte de la licence", () => {
+  const commons = parseCommons({
+    query: {
+      pages: [
+        {
+          pageid: 1,
+          imageinfo: [
+            {
+              thumburl: "https://upload.example/1.png",
+              mime: "image/png",
+              descriptionurl: "https://commons.example/1",
+              extmetadata: {
+                LicenseShortName: { value: "CC BY-SA 4.0" },
+                LicenseUrl: { value: "https://creativecommons.org/licenses/by-sa/4.0" },
+                Artist: { value: "Jean" },
+              },
+            },
+          ],
+        },
+        {
+          // Domaine public : pas d'adresse de licence, ce n'est pas un refus
+          pageid: 2,
+          imageinfo: [
+            {
+              thumburl: "https://upload.example/2.png",
+              mime: "image/png",
+              extmetadata: { LicenseShortName: { value: "Public domain" } },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  assert.deepEqual(
+    commons.map((c) => [c.id, c.licenseUrl]),
+    [
+      ["1", "https://creativecommons.org/licenses/by-sa/4.0"],
+      ["2", ""],
+    ],
+  );
+  const openverse = parseOpenverse({
+    results: [
+      {
+        id: "a",
+        url: "https://img.example/a",
+        license: "by",
+        license_version: "4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+      },
+    ],
+  });
+  assert.equal(openverse[0]?.licenseUrl, "https://creativecommons.org/licenses/by/4.0/");
+});
+
+test("la recherche Commons demande l'adresse de la licence", () => {
+  const filter = new URL(commonsSearchUrl("x", 0)).searchParams.get("iiextmetadatafilter");
+  assert.match(filter ?? "", /LicenseUrl/);
+});
+
+test("ricoRowsUrl demande une seule ligne à la position voulue", () => {
+  const url = new URL(ricoRowsUrl(31000, 1));
+  assert.equal(url.hostname, "datasets-server.huggingface.co");
+  assert.equal(url.searchParams.get("dataset"), "Voxel51/rico");
+  assert.equal(url.searchParams.get("split"), "train");
+  assert.equal(url.searchParams.get("offset"), "31000");
+  assert.equal(url.searchParams.get("length"), "1");
+});
+
+const RICO_ROWS = {
+  rows: [
+    {
+      row_idx: 31000,
+      row: {
+        image: {
+          src: "https://huggingface.co/datasets/Voxel51/rico/resolve/a675f84/data/data_37/1004.jpg",
+          height: 960,
+          width: 540,
+        },
+      },
+    },
+    // Ligne sans image : ignorée
+    { row_idx: 31001, row: {} },
+  ],
+  num_rows_total: 66262,
+};
+
+test("parseRico donne une image CC BY 4.0 dont l'identifiant est son numéro", () => {
+  const found = parseRico(RICO_ROWS);
+  assert.equal(found.length, 1);
+  const [image] = found;
+  assert.equal(image?.source, "rico");
+  assert.equal(image?.id, "1004");
+  assert.equal(image?.url, RICO_ROWS.rows[0]?.row.image?.src);
+  assert.equal(image?.license, "CC BY 4.0");
+  assert.equal(image?.licenseUrl, "https://creativecommons.org/licenses/by/4.0/");
+  assert.equal(image?.page, "https://huggingface.co/datasets/Voxel51/rico");
+  assert.match(image?.author ?? "", /Rico.*Deka/);
+  assert.deepEqual(parseRico({}), []);
+});
+
+test("ricoTotal lit le nombre de lignes, sans planter sur une réponse inattendue", () => {
+  assert.equal(ricoTotal(RICO_ROWS), 66262);
+  assert.equal(ricoTotal({}), null);
+  assert.equal(ricoTotal({ num_rows_total: "beaucoup" }), null);
+});
+
+test("une image Rico reçoit un nom que `pnpm inbox` classe en legit", () => {
+  const [image] = parseRico(RICO_ROWS);
+  assert.ok(image);
+  const name = inboxName(image, ".jpg");
+  assert.equal(name, "legit-rico-1004.jpg");
+  assert.equal(labelFromName(name), "legit");
+});
+
+// Faux serveur : la ligne demandée à la position N est l'image numéro N + 100
+function fakeRico(total: number | null, requests: string[]) {
+  return async (url: string): Promise<Response> => {
+    const offset = new URL(url).searchParams.get("offset") ?? "?";
+    requests.push(offset);
+    if (total === -1) return new Response("{}", { status: 500 });
+    const row = {
+      row: { image: { src: `https://hf.example/data_1/${Number(offset) + 100}.jpg` } },
+    };
+    const body = { rows: [row], ...(total === null ? {} : { num_rows_total: total }) };
+    return new Response(JSON.stringify(body));
+  };
+}
+
+async function collect(source: AsyncIterable<Candidate>, count: number): Promise<string[]> {
+  const ids: string[] = [];
+  for await (const candidate of source) {
+    ids.push(candidate.id);
+    if (ids.length === count) break;
+  }
+  return ids;
+}
+
+test("randomRico tire des positions au hasard, sans jamais redemander la même", async () => {
+  const requests: string[] = [];
+  const draws = [3, 3, 1, 4];
+  const ids = await collect(
+    randomRico(fakeRico(5, requests), () => draws.shift() ?? 0),
+    3,
+  );
+  // La position 0 sert à connaître la taille du jeu, son image n'est pas gardée
+  assert.deepEqual(requests, ["0", "3", "1", "4"]);
+  assert.deepEqual(ids, ["103", "101", "104"]);
+});
+
+test("randomRico tire dans tout le jeu, la position maximale comprise", async () => {
+  const bounds: number[] = [];
+  const requests: string[] = [];
+  await collect(
+    randomRico(fakeRico(66262, requests), (max) => (bounds.push(max), max - 1)),
+    1,
+  );
+  assert.deepEqual(bounds, [66262]);
+  assert.deepEqual(requests, ["0", "66261"]);
+});
+
+test("randomRico s'arrête sans planter si Hugging Face refuse ou répond de travers", async () => {
+  assert.deepEqual(await collect(randomRico(fakeRico(-1, []), () => 0), 1), []);
+  assert.deepEqual(await collect(randomRico(fakeRico(null, []), () => 0), 1), []);
+});
+
+test("randomRico s'arrête quand tout le jeu a été tiré", async () => {
+  const requests: string[] = [];
+  let next = 0;
+  const ids = await collect(randomRico(fakeRico(3, requests), () => next++ % 3), 10);
+  // La position 0 a déjà été lue pour connaître la taille du jeu : elle ne revient pas
+  assert.deepEqual(ids, ["101", "102"]);
+  assert.deepEqual(requests, ["0", "1", "2"]);
 });

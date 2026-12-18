@@ -15,6 +15,7 @@ import {
   openverseToken,
   parseCommons,
   parseOpenverse,
+  randomRico,
 } from "./open-sources.js";
 import { listImages, sha256 } from "./utils.js";
 
@@ -23,7 +24,7 @@ const PROVENANCE = path.join(INBOX, "provenance.jsonl");
 // Une clé « source:id » par ligne : images déjà récupérées ou écartées
 const SEEN = path.join(INBOX, "seen.txt");
 // Pages de 20 résultats : Openverse coupe à 240 sans clé, Commons va plus loin
-const MAX_PAGES: Record<Source, number> = { commons: 50, openverse: 12 };
+const MAX_PAGES = { commons: 50, openverse: 12 };
 const KNOWN = [
   "./data/scam",
   "./data/legit",
@@ -72,7 +73,7 @@ export function politeFetcher(
 }
 
 async function* search(
-  source: Source,
+  source: Exclude<Source, "rico">,
   query: string,
   fetcher: Fetcher,
   token: string | null,
@@ -139,7 +140,9 @@ async function main(): Promise<void> {
       ? ["commons"]
       : values.source === "openverse"
         ? ["openverse"]
-        : ["commons", "openverse"];
+        : values.source === "rico"
+          ? ["rico"]
+          : ["commons", "openverse"];
 
   fs.mkdirSync(INBOX, { recursive: true });
   const fetcher = politeFetcher();
@@ -150,49 +153,58 @@ async function main(): Promise<void> {
     process.env;
   const token = id && secret ? await openverseToken(fetcher, id, secret) : null;
 
+  // Rico ne se cherche pas par mots : tirage au hasard, jamais mêlé aux autres
+  type Job = { source: Source; query: string };
+  const jobs: Job[] = sources.includes("rico")
+    ? [{ source: "rico", query: "tirage au hasard" }]
+    : queries.flatMap((query) => sources.map((source) => ({ source, query })));
+
   let saved = 0;
-  for (const query of queries) {
-    for (const source of sources) {
-      // Part égale par recherche : une seule ne doit pas tout prendre
-      let quota = Math.ceil(limit / (queries.length * sources.length));
-      for await (const candidate of search(source, query, fetcher, token)) {
-        if (saved >= limit || quota <= 0) break;
-        const key = `${candidate.source}:${candidate.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+  for (const { source, query } of jobs) {
+    // Part égale par recherche : une seule ne doit pas tout prendre
+    let quota = Math.ceil(limit / jobs.length);
+    const candidates =
+      source === "rico"
+        ? randomRico(fetcher)
+        : search(source, query, fetcher, token);
+    for await (const candidate of candidates) {
+      if (saved >= limit || quota <= 0) break;
+      const key = `${candidate.source}:${candidate.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
 
-        if (values["dry-run"]) {
-          console.log(
-            `${key} | ${candidate.license} | ${candidate.author} | ${candidate.page}`,
-          );
-          quota--;
-          saved++;
-          continue;
-        }
-        const data = await download(candidate, fetcher).catch(() => null);
-        if (!data) continue; // échec de téléchargement : elle sera retentée
-        fs.appendFileSync(SEEN, key + "\n");
-        const ext = extensionOf(data);
-        if (!ext) continue;
-        const hash = sha256(data);
-        if (have.has(hash)) continue;
-        have.add(hash);
-
-        const name = inboxName(candidate, ext);
-        fs.writeFileSync(path.join(INBOX, name), data);
-        fs.appendFileSync(
-          PROVENANCE,
-          JSON.stringify({
-            date: new Date().toISOString(),
-            file: name,
-            query,
-            ...candidate,
-          }) + "\n",
+      if (values["dry-run"]) {
+        console.log(
+          `${key} | ${candidate.license} | ${candidate.author} | ${candidate.page}`,
         );
-        console.log(`⬇️  ${name} | ${candidate.license} | ${candidate.author}`);
         quota--;
         saved++;
+        continue;
       }
+      const data = await download(candidate, fetcher).catch(() => null);
+      if (!data) continue; // échec de téléchargement : elle sera retentée
+      fs.appendFileSync(SEEN, key + "\n");
+      const ext = extensionOf(data);
+      if (!ext) continue;
+      const hash = sha256(data);
+      if (have.has(hash)) continue;
+      have.add(hash);
+
+      const name = inboxName(candidate, ext);
+      fs.writeFileSync(path.join(INBOX, name), data);
+      fs.appendFileSync(
+        PROVENANCE,
+        JSON.stringify({
+          date: new Date().toISOString(),
+          file: name,
+          sha256: hash,
+          query,
+          ...candidate,
+        }) + "\n",
+      );
+      console.log(`⬇️  ${name} | ${candidate.license} | ${candidate.author}`);
+      quota--;
+      saved++;
     }
   }
   console.log(
