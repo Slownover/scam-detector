@@ -7,7 +7,6 @@ import {
   calibration,
   countErrors,
   crossValidate,
-  isBetterOrEqual,
   predict,
   scoreViews,
   shiftScore,
@@ -131,12 +130,4 @@ test("crossValidate note chaque image sans l'avoir apprise", () => {
   assert.equal(scores.length, 41);
   assert.ok(scores[0]! > 0.5);
   assert.ok(scores[40]! < 0.5);
-});
-
-test("isBetterOrEqual refuse plus d'erreurs au total, ou plus d'images normales signalées", () => {
-  const before = [{ falsePositives: 2, missed: 3 }];
-  // Beaucoup de scams de test : ils ne doivent pas compenser de fausses alertes
-  assert.equal(isBetterOrEqual([{ falsePositives: 3, missed: 0 }], before), false);
-  assert.equal(isBetterOrEqual([{ falsePositives: 1, missed: 4 }], before), true);
-  assert.equal(isBetterOrEqual([{ falsePositives: 3, missed: 3 }], before), false);
 });

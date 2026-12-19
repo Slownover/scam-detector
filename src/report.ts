@@ -1,5 +1,6 @@
 import { type Errors, type Example, countErrors } from "./classifier.js";
-import type { Level } from "./detector.js";
+import { type Level, decide } from "./detector.js";
+import type { Signal } from "./text-signals.js";
 
 const SITUATIONS: Record<string, string> = {
   plain: "nues",
@@ -73,4 +74,26 @@ export function countLevels(
     legit: count(y, "legit"),
   });
   return { scams: levels(1), legits: levels(0) };
+}
+
+// Réponse du programme entier pour chaque image, dans chaque situation. Le
+// texte vient de l'image nue (null : jamais lu, l'apparence décide seule) : dans
+// une capture, il serait plus petit et parfois moins bien lu.
+export function levelsBySituation(
+  scores: Scores,
+  signals: readonly (ReadonlySet<Signal> | null)[],
+): Record<string, Level[]> {
+  return Object.fromEntries(
+    Object.entries(scores).map(([situation, values]) => [
+      situation,
+      values.map((score, i) => decide(score, signals[i] ?? null)),
+    ]),
+  );
+}
+
+export const LEVELS_HEADER = "scams : scam, doute, ratés | normales : scam, doute, bonnes";
+
+export function levelsRow({ scams, legits }: { scams: LevelCounts; legits: LevelCounts }): string {
+  const row = ({ scam, doubt, legit }: LevelCounts) => `${scam}, ${doubt}, ${legit}`;
+  return `${row(scams).padEnd(LEVELS_HEADER.indexOf("|") - 1)} | ${row(legits)}`;
 }

@@ -49,6 +49,11 @@ export function signalsIn(line: string): Set<Signal> {
   return found;
 }
 
+// Indices de toute une lecture, ligne par ligne
+export function signalsInLines(lines: readonly string[]): Set<Signal> {
+  return new Set(lines.flatMap((line) => [...signalsIn(line)]));
+}
+
 // Une page normale peut parler de cryptomonnaies, de prix ou de célébrités
 const SCAM_ONLY: Signal[] = ["withdrawal", "bonus", "gambling", "giveaway"];
 

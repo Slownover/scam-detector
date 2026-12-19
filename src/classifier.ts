@@ -25,7 +25,7 @@ export interface Errors {
 
 const FOLDS = 5;
 // Plus bas, des images juste ressemblantes s'enchaînent en groupes énormes
-const DUPLICATE_SIMILARITY = 0.95;
+export const DUPLICATE_SIMILARITY = 0.95;
 
 export function predict(model: LinearClassifierModel, x: number[]): number {
   let z = model.bias;
@@ -99,7 +99,7 @@ export function trainClassifier(
   return model;
 }
 
-function cosine(a: number[], b: number[]): number {
+export function cosine(a: number[], b: number[]): number {
   let dot = 0;
   let normA = 0;
   let normB = 0;
@@ -215,13 +215,4 @@ export function countErrors(
     falsePositives: scored.filter((s) => s.y === 0 && s.score > threshold).length,
     missed: scored.filter((s) => s.y === 1 && s.score <= threshold).length,
   };
-}
-
-// Vrai s'il n'y a pas plus d'erreurs au total, ni plus d'images normales signalées
-export function isBetterOrEqual(after: Errors[], before: Errors[]): boolean {
-  const sum = (errors: Errors[], count: (e: Errors) => number) =>
-    errors.reduce((total, e) => total + count(e), 0);
-  return [(e: Errors) => e.falsePositives + e.missed, (e: Errors) => e.falsePositives].every(
-    (count) => sum(after, count) <= sum(before, count),
-  );
 }

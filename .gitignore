@@ -161,3 +161,6 @@ vite.config.ts.timestamp-*
 
 # Python
 __pycache__/
+
+# Suivi des entraînements : local, que des nombres
+/data/history.jsonl

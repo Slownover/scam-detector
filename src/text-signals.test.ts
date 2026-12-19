@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Signal, isSuspicious, signalsIn } from "./text-signals.js";
+import { type Signal, isSuspicious, signalsIn, signalsInLines } from "./text-signals.js";
 
 const cases: [line: string, expected: Signal[]][] = [
   ["Withdrawal Success!", ["withdrawal"]],
@@ -45,4 +45,12 @@ test("il faut deux indices, dont un propre aux scams", () => {
   // Une page normale sur les cryptomonnaies affiche aussi des montants
   assert.equal(isSuspicious(new Set(["crypto", "amount"])), false);
   assert.equal(isSuspicious(new Set()), false);
+});
+
+test("signalsInLines réunit les indices de toutes les lignes lues", () => {
+  assert.deepEqual([...signalsInLines(["Withdrawal Success!", "$2,500.00", "Merci"])].sort(), [
+    "amount",
+    "withdrawal",
+  ]);
+  assert.deepEqual([...signalsInLines([])], []);
 });

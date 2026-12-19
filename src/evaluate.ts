@@ -1,9 +1,9 @@
 import { type Example, scoreExamples } from "./classifier.js";
-import { loadExamples, loadReadings } from "./dataset.js";
+import { loadExamples, loadReadings, withoutNearCopies } from "./dataset.js";
 import { type Level, createEmbed, decide } from "./detector.js";
 import { createReader } from "./ocr.js";
 import { countLevels, errorsBySituation, printErrors, printThresholds } from "./report.js";
-import { signalsIn } from "./text-signals.js";
+import { signalsInLines } from "./text-signals.js";
 import { SCAM_THRESHOLD, loadModel } from "./utils.js";
 
 // Le modèle seul, sans les empreintes : elles reconnaîtraient les copies de
@@ -29,9 +29,7 @@ async function evaluate(title: string, examples: Example[]): Promise<void> {
 // Réponses de l'apparence et du texte réunis, selon la part des images lues
 async function evaluateWhole(examples: Example[], scores: number[]): Promise<void> {
   const readings = await loadReadings(readText, examples);
-  const signals = readings.map(
-    ({ lines }) => new Set(lines.flatMap((line) => [...signalsIn(line)])),
-  );
+  const signals = readings.map(({ lines }) => signalsInLines(lines));
   const ms = readings.map((r) => r.ms).sort((a, b) => a - b);
   console.log(
     `  Avec le texte (lecture complète : ${(ms[ms.length >> 1]! / 1000).toFixed(1)} s en médiane, ${(ms.at(-1)! / 1000).toFixed(1)} s au plus)`,
@@ -61,6 +59,15 @@ if (tests.length === 0) {
   throw new Error("Mets des images dans data/test/scam et data/test/legit.");
 }
 await evaluate("Images de test", tests);
+
+// Arrivés dans la base communautaire après le tri précédent : des arnaques
+// qu'aucun modèle n'a vues (scripts/dedupe_scams.py)
+const allNew = await loadExamples(embed, "./data/test/new/scam", 1);
+const fresh = withoutNearCopies(allNew, await loadExamples(embed, "./data/scam", 1));
+if (fresh.length > 0) await evaluate("Nouveaux scams", fresh);
+if (allNew.length > fresh.length) {
+  console.log(`  ${allNew.length - fresh.length} nouveaux scams écartés : presque identiques à un scam de data/scam`);
+}
 
 // À part : choisies parce que le modèle s'y trompe, elles ne disent rien du vrai
 // taux d'erreur

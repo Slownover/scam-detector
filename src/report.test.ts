@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Example } from "./classifier.js";
-import { countLevels, errorsBySituation, rate } from "./report.js";
+import { LEVELS_HEADER, countLevels, errorsBySituation, levelsBySituation, levelsRow, rate } from "./report.js";
 
 test("errorsBySituation compte les erreurs de chaque situation, dans un ordre fixe", () => {
   const example = (y: 0 | 1): Example => ({ source: "", y, train: [], views: {} });
@@ -34,4 +34,23 @@ test("countLevels compte les réponses du programme complet, scams et normales �
     scams: { scam: 2, doubt: 1, legit: 0 },
     legits: { scam: 0, doubt: 1, legit: 1 },
   });
+});
+
+test("levelsBySituation donne la réponse du programme entier dans chaque situation", () => {
+  const scores = { plain: [0.9, 0.6], bands: [0.3, 0.9] };
+  // Le texte de la première image est suspect, celui de la seconde n'a pas été lu
+  const signals = [new Set(["withdrawal", "amount"] as const), null];
+  assert.deepEqual(levelsBySituation(scores, signals), {
+    plain: ["scam", "legit"],
+    bands: ["doubt", "scam"],
+  });
+});
+
+test("levelsRow aligne les réponses sous LEVELS_HEADER", () => {
+  const row = levelsRow({
+    scams: { scam: 201, doubt: 4, legit: 3 },
+    legits: { scam: 0, doubt: 1, legit: 191 },
+  });
+  assert.equal(row, "201, 4, 3".padEnd(26) + " | 0, 1, 191");
+  assert.equal(row.indexOf("|"), LEVELS_HEADER.indexOf("|"));
 });

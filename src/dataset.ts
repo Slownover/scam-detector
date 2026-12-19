@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { inScreenshot, seededRandom, withBands } from "./augment.js";
-import type { Example } from "./classifier.js";
+import { DUPLICATE_SIMILARITY, type Example, cosine } from "./classifier.js";
 import type { Embed } from "./detector.js";
 import type { ReadText } from "./ocr.js";
 import { listImages, sha256, writeSafely } from "./utils.js";
@@ -97,6 +97,15 @@ export function withoutCopies(examples: Example[], others: Example[]): Example[]
   const hash = ({ source }: Example) => sha256(fs.readFileSync(source));
   const excluded = new Set(others.map(hash));
   return examples.filter((example) => !excluded.has(hash(example)));
+}
+
+// Sans les images presque identiques à l'une de « learned » (image nue
+// comparée, même seuil que les groupes de la validation croisée) : un modèle
+// qui a appris l'une reconnaîtrait l'autre sans effort
+export function withoutNearCopies(examples: Example[], learned: Example[]): Example[] {
+  return examples.filter(
+    ({ train }) => !learned.some((other) => cosine(train[0]!, other.train[0]!) > DUPLICATE_SIMILARITY),
+  );
 }
 
 // Analyse toutes les images d'un dossier, ou relit les analyses déjà faites

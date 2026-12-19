@@ -5,7 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
 
-import { loadExamples, loadReadings, withoutCopies } from "./dataset.js";
+import type { Example } from "./classifier.js";
+import { loadExamples, loadReadings, withoutCopies, withoutNearCopies } from "./dataset.js";
 
 async function folderWithImage(
   t: { after(fn: () => void): void },
@@ -86,4 +87,15 @@ test("loadReadings lit chaque image une seule fois et note la durée", async (t)
   assert.ok(first!.ms >= 0);
   assert.deepEqual(again, first);
   assert.equal(calls, 1);
+});
+
+test("withoutNearCopies écarte les images presque identiques à une image apprise", () => {
+  const example = (source: string, x: number[]): Example => ({ source, y: 1, train: [x], views: {} });
+  const learned = [example("apprise", [1, 0, 0])];
+  const kept = withoutNearCopies(
+    [example("recompressée", [1, 0.1, 0]), example("autre", [0.6, 0.8, 0])],
+    learned,
+  );
+  assert.deepEqual(kept.map(({ source }) => source), ["autre"]);
+  assert.equal(withoutNearCopies([example("seule", [1, 0, 0])], []).length, 1);
 });
