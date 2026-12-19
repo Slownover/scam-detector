@@ -8,6 +8,7 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 | `data/legit`                          | Images normales                                                       | Oui                        |
 | `data/test/scam` et `data/test/legit` | Images réservées à l'évaluation                                       | Jamais                     |
 | `data/test/hard/legit`                | Images normales que le modèle signale souvent à tort, comptées à part | Jamais                     |
+| `data/test/new/scam`                  | Scams nouveaux de la base communautaire, qu'aucun modèle n'a vus      | Jamais                     |
 | `data/inbox`                          | Images à scanner et à classer                                         | Non                        |
 | `data/inbox/skipped`                  | Images déjà bien reconnues, mises de côté                             | Non                        |
 | `data/review`                         | Images mises de côté par [l'extension](extension.md), à revoir        | Non                        |
@@ -22,10 +23,11 @@ Aucune image n'est versionnée : chaque dossier de `data/` a un `.gitignore` qui
 - L'inbox n'y ajoute rien. Dépose ces images à la main, ou laisse [l'extension](extension.md#le-tirage-au-hasard) les tirer au hasard sur Discord.
 - Dans `data/test/legit`, mets des images prises au hasard, sans les choisir. Sinon, le résultat ne dira rien du vrai taux d'erreur. Les images choisies parce qu'elles sont difficiles vont dans `data/test/hard/legit`.
 - Beaucoup d'images normales difficiles dans `data/legit` rendent le modèle plus prudent : le seuil monte et il rate plus de scams. Voir [Ajouter des images difficiles](modele.md#ajouter-des-images-difficiles).
+- `data/test/new/scam` se remplit tout seul : après chaque téléchargement de la base communautaire, le tri y copie les scams arrivés depuis le tri précédent (voir [Retirer les quasi-doublons](#retirer-les-quasi-doublons)). Ce sont les seules images de test qui mesurent les arnaques d'un genre que le programme n'a jamais vu. Celles qui ressemblent de très près à un scam de `data/scam` sont écartées de la mesure, sans être supprimées.
 
 Il en faut beaucoup : 0 erreur sur 40 images veut seulement dire « moins de 9 % d'erreurs », contre « moins de 2 % » sur 200. `pnpm evaluate` affiche cette fourchette.
 
-En décembre 2026, `data/test/scam` contient 208 images, dont 200 tirées au hasard de la base communautaire. Celles qui ressemblaient à `data/scam` avaient été écartées du tirage, mais 63 ressemblent pourtant de très près à une image de `data/scam` : sur elles, le test est un peu optimiste. `data/test/legit` contient 115 images. `data/test/hard/legit` contient 25 images : 16 photos d'écran d'hébergeur et 9 images rares, comme des bannières de Discord.
+En décembre 2026, `data/test/scam` contient 208 images, dont 200 tirées au hasard de la base communautaire. Celles qui ressemblaient à `data/scam` avaient été écartées du tirage, mais 63 ressemblent pourtant de très près à une image de `data/scam` : sur elles, le test est un peu optimiste. `data/test/legit` contient 192 images, et `data/test/hard/legit` 27, surtout des photos d'écran d'hébergeur et des images rares, comme des bannières de Discord.
 
 ## Le dossier inbox
 
@@ -122,6 +124,7 @@ Lance-le après chaque téléchargement. Compte une dizaine de minutes pour la b
 - `data/community/index.json` note les images écartées, pour ne pas les retélécharger. Ne le supprime pas, sauf pour tout reprendre depuis le début.
 - `--threshold` règle la tolérance (24 par défaut, sur 256). Plus il est haut, plus les groupes sont larges.
 - Le script ne touche ni à `data/scam`, ni à `data/legit`.
+- Sauf au premier tri, les nouvelles images gardées sont copiées dans `data/test/new/scam` : arrivées depuis le tri précédent, elles ne ressemblent à aucun scam déjà gardé. Une image déjà présente dans `data/` n'est pas copiée. Lance donc le tri après chaque téléchargement, avant `pnpm train`.
 
 Lance ensuite `pnpm fingerprints`, pour que le détecteur reconnaisse ces images. Compte une quinzaine de minutes pour 1 250 images sur un petit processeur.
 

@@ -25,17 +25,17 @@ Le modèle juge l'apparence, pas le contenu. Presque tous les scams qu'il a appr
 
 | Images de test, au seuil 0,8 | Apparence seule | Apparence et texte |
 |---|---|---|
-| Scams ratés, c'est-à-dire `legit` (sur 208) | 15 | **3** |
-| Scams classés `scam` / `doubt` | 193 / 0 | 202 / 3 |
-| Images normales signalées (sur 115) | 0 | 0 |
-| Images normales difficiles classées `scam` (sur 25) | 18 | **0** |
-| Images normales difficiles classées `doubt` (sur 25) | 0 | 18 |
+| Scams ratés, c'est-à-dire `legit` (sur 208) | 23 | **3** |
+| Scams classés `scam` / `doubt` | 185 / 0 | 201 / 4 |
+| Images normales classées `scam` / `doubt` (sur 192) | 1 / 0 | 0 / 1 |
+| Images normales difficiles classées `scam` (sur 27) | 13 | **0** |
+| Images normales difficiles classées `doubt` (sur 27) | 0 | 13 |
 
-Mesures de décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu.
+Mesures du 18 décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu. Les [nouveaux scams](donnees.md#les-images-de-test) mesurent ce cas.
 
 Avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondre `scam`. Quand il fallait 0,8, 10 de ces scams de test restaient en `doubt` (192 / 13), ainsi que 6 des 159 scams d'entraînement, notés par des modèles qui ne les avaient pas appris. Aucune image normale ne devient `scam` : les 7 images de `data/legit` dont le texte est suspect ont une apparence d'au plus 0,17.
 
-Placés dans une fausse capture de téléphone, les mêmes scams sont ratés 5 fois par l'apparence seule. Leur texte, plus petit, est moins bien lu : avec le modèle précédent, 35 n'étaient classés que `doubt`. Cette mesure n'a pas été refaite.
+Placés dans une fausse capture de téléphone, les mêmes scams sont ratés 11 fois par l'apparence seule. Leur texte, plus petit, est moins bien lu : avec le modèle précédent, 35 n'étaient classés que `doubt`. Cette mesure n'a pas été refaite.
 
 ### Les indices dans le texte
 
@@ -91,13 +91,32 @@ La commande évalue la méthode, entraîne un nouveau modèle, puis le compare �
 
 1. **Validation croisée** : chaque image de `data/scam` et `data/legit` est jugée par un modèle qui ne l'a pas vue. Les images quasi identiques restent dans le même paquet, sinon le résultat serait trop optimiste. Le résultat varie de quelques erreurs selon le découpage : un écart de 2 ou 3 entre deux entraînements ne veut rien dire.
 2. **Recalage** : ces scores servent à placer le seuil de 0,8 au-dessus de 98,5 % des images normales. Ce point est toujours gardé entre 0,5 et 0,95.
-3. **Comparaison** : l'ancien et le nouveau modèle sont évalués sur les [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement. Si le nouveau fait plus d'erreurs, ou signale plus d'images normales, l'ancien est gardé. `pnpm train --force` le remplace quand même. Les images normales difficiles sont affichées à part et ne comptent pas : choisies parce que l'ancien modèle s'y trompait, elles avantageraient toujours le nouveau.
+3. **Comparaison** : l'ancien et le nouveau modèle répondent aux [images de test](donnees.md#les-images-de-test), qui ne servent jamais à l'entraînement, avec l'apparence et le texte, comme le programme. Le nouveau remplace l'ancien, sauf dans deux cas :
+   - il classe plus d'images normales en `scam` : c'est l'erreur qui fait supprimer un message innocent ;
+   - il est nettement moins bon : parmi les images dont la réponse change, celles qui empirent sont trop nombreuses pour venir du hasard (moins de 5 chances sur 100). 5 images moins bien traitées et aucune mieux suffisent à le refuser, 4 non.
 
-Chaque image est évaluée dans trois situations : nue, entourée de bandes, et placée dans une fausse capture de téléphone. Le modèle apprend aussi des versions de ce genre, mais avec d'autres décors : les captures de l'évaluation sont nouvelles pour lui.
+   `pnpm train --force` le remplace quand même. Les images normales difficiles sont affichées à part et ne comptent pas : choisies parce qu'un modèle s'y trompait, elles avantageraient toujours le nouveau. Les [nouveaux scams](donnees.md#les-images-de-test) comptent, car aucun des deux modèles ne les a vus.
+
+Chaque image est évaluée dans trois situations : nue, entourée de bandes, et placée dans une fausse capture de téléphone. Le modèle apprend aussi des versions de ce genre, mais avec d'autres décors : les captures de l'évaluation sont nouvelles pour lui. Le texte est lu sur l'image nue, puis repris pour les deux autres situations : dans une vraie capture, plus petit, il serait parfois moins bien lu.
+
+Jusqu'en décembre 2026, la comparaison comptait les erreurs de l'apparence seule et refusait le nouveau modèle dès qu'il en faisait une de plus. C'était un tirage au sort : 8 modèles entraînés sur les mêmes images, chacun sans 7 d'entre elles prises au hasard, faisaient de 47 à 69 erreurs, et cette règle aurait refusé 40 de leurs 56 paires. Avec le texte, tous donnaient exactement les mêmes réponses. La règle actuelle ne refuse aucune de ces paires, en comptant comme normal le texte des 39 images qui n'avaient pas encore été lues. Elle refuse en revanche un modèle dont tous les scores ont été baissés : 55 images moins bien traitées, 2 mieux.
 
 L'analyse de chaque image est gardée dans `data/.cache`. Le premier entraînement prend donc un peu plus d'une heure pour 650 images sur un petit processeur, et les suivants moins d'une minute. Tu peux supprimer ce dossier sans risque.
 
 Pour revenir à la dernière version enregistrée dans Git : `git restore models/scam-classifier.json`.
+
+### Suivre les progrès
+
+Chaque `pnpm train` ajoute une ligne à `data/history.jsonl` : la date, la décision, le nombre d'images apprises et les réponses des deux modèles. Ce fichier reste sur ton PC et ne contient que des nombres. À la fin, la commande affiche les derniers modèles mis en service, avec leurs réponses aux images nues :
+
+| Colonne | Sens |
+|---|---|
+| Scams ratés, Scams en doute | Scams de `data/test/scam` classés `legit` ou `doubt` |
+| Normales signalées | Images de `data/test/legit` classées `scam` ou `doubt` |
+| Difficiles signalées | Pareil pour `data/test/hard/legit` |
+| Nouveaux scams ratés | Scams de `data/test/new/scam` classés `legit` |
+
+Les jeux de test grandissent : compare les fractions, pas seulement le nombre d'erreurs. Un modèle refusé n'y figure pas, puisqu'il n'a jamais servi.
 
 ### Ajouter des images difficiles
 

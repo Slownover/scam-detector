@@ -130,7 +130,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 | Commande | Effet |
 |---|---|
 | `pnpm inbox` | Scanne les images de `data/inbox` et garde celles qui sont utiles |
-| `pnpm train` | Évalue puis entraîne le modèle. `models/scam-classifier.json` n'est remplacé que si le nouveau est au moins aussi bon |
+| `pnpm train` | Évalue puis entraîne le modèle. `models/scam-classifier.json` est remplacé, sauf si le nouveau est nettement moins bon. Chaque entraînement est noté dans `data/history.jsonl` |
 | `pnpm train --db` | Pareil avec la base communautaire, dans `models/scam-classifier-db.json` |
 | `pnpm evaluate` | Compte les erreurs sur `data/test`, avec et sans la lecture du texte |
 | `pnpm fingerprints` | Recrée la liste des scams connus, `models/known-scams.json` |
