@@ -10,6 +10,9 @@ Les quasi-doublons et les images illisibles sont SUPPRIMÉS. Leurs noms sont
 notés dans data/community/index.json, pour que download_scams.py ne les reprenne
 pas. Seules les images absentes de l'index sont triées : celles déjà gardées
 le restent.
+
+Sauf au premier tri, les nouvelles images gardées sont aussi copiées dans
+data/test/new/scam : des arnaques qu'aucun modèle n'a vues (new_scams.py).
 """
 
 import argparse
@@ -21,9 +24,13 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.fft import dctn
 
-COMMUNITY = Path(__file__).resolve().parent.parent / "data" / "community"
+from new_scams import copy_new, hashes_in, pick_new
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+COMMUNITY = DATA / "community"
 IMAGES = COMMUNITY / "images"
 INDEX = COMMUNITY / "index.json"
+NEW_SCAMS = DATA / "test" / "new" / "scam"
 EXTENSIONS = {".jpg", ".png", ".webp"}
 
 
@@ -52,6 +59,7 @@ def main() -> None:
     args = parser.parse_args()
 
     index = {"groups": {}, "unreadable": []}
+    first_sort = not INDEX.exists()
     if INDEX.exists():
         index = json.loads(INDEX.read_text(encoding="utf-8"))
     groups: dict[str, list[str]] = index["groups"]
@@ -77,6 +85,7 @@ def main() -> None:
     items.sort(key=lambda item: item[:3])
     hashes = np.empty((len(items), 4), np.uint64)
     kept: list[str] = []
+    new_kept: list[str] = []
     new = 0
     for is_new, _, name, bits in items:
         new += is_new
@@ -89,6 +98,8 @@ def main() -> None:
                 continue
         hashes[len(kept)] = bits
         kept.append(name)
+        if is_new:
+            new_kept.append(name)
         groups.setdefault(name, [])
 
     # L'index est écrit avant toute suppression : rien n'est perdu sans trace
@@ -100,6 +111,11 @@ def main() -> None:
         (IMAGES / name).unlink()
 
     print(f"{new} nouvelles images, {len(to_delete)} supprimées, {len(kept)} gardées")
+
+    if not first_sort and new_kept:
+        known = hashes_in([DATA / "scam", DATA / "legit", DATA / "test"])
+        copied = copy_new(pick_new(first_sort, new_kept, known), IMAGES, NEW_SCAMS)
+        print(f"{copied} copiées dans data/test/new/scam : des scams qu'aucun modèle n'a vus")
 
 
 if __name__ == "__main__":
