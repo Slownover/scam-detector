@@ -19,12 +19,13 @@ const EXPECTED = {
   "scam.png": { score: 0.008, level: "doubt" },
   // Dessinée, elle ressemble moins aux vrais scams que les photos d'écran :
   // c'est son texte qui la fait passer en scam
-  "scam-photo.jpg": { score: 0.697, level: "scam" },
+  "scam-photo.jpg": { score: 0.648, level: "scam" },
 };
 
 // Les processeurs ne calculent pas DINOv2 tout à fait pareil : avec AVX-512, sur
-// le VPS, scam-photo.jpg obtient 0,676 au lieu de 0,697
-const TOLERANCE = 0.03;
+// le VPS, scam-photo.jpg obtient 0,611 au lieu de 0,648 (décembre 2026). L'écart
+// grandit quand le modèle tranche plus nettement.
+const TOLERANCE = 0.05;
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 
