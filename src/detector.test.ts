@@ -143,6 +143,14 @@ test("avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondr
   assert.equal((await fake(0.45, SCAM_TEXT, { threshold: 0.4 }).check()).level, "scam");
 });
 
+test("deux indices propres aux scams suffisent dès 0,3 d'apparence", async () => {
+  const strongText = ["Withdrawal Success!", "Activate Code for Bonus", "$2,500.00"];
+  assert.equal((await fake(0.4, strongText).check()).level, "scam");
+  assert.equal((await fake(0.25, strongText).check()).level, "doubt");
+  // Un seul indice propre aux scams garde le seuil de 0,5
+  assert.equal((await fake(0.4, ["Activate Code for Bonus", "$2,500.00"]).check()).level, "doubt");
+});
+
 test("reasons donne les indices lus, et la lecture s'arrête quand ils suffisent", async () => {
   const { check, read } = fake(0.95, SCAM_TEXT);
   assert.deepEqual((await check()).reasons.sort(), ["amount", "withdrawal"]);

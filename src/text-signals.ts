@@ -13,7 +13,7 @@ export type Signal =
 const COMPACT: [Signal, RegExp][] = [
   [
     "withdrawal",
-    /withdraw(al)?(was)?(succ|complet)|succ\w*withdraw|withdrawalof[$€£]?\d|betransferredtoyour|retrait(reussi|effectue|valide)/,
+    /withdraw(?!.*(?:consent|application))|cash-?out|betransferredtoyour|retrait(reussi|effectue|valide)/,
   ],
   [
     "bonus",
@@ -57,7 +57,12 @@ export function signalsInLines(lines: readonly string[]): Set<Signal> {
 // Une page normale peut parler de cryptomonnaies, de prix ou de célébrités
 const SCAM_ONLY: Signal[] = ["withdrawal", "bonus", "gambling", "giveaway"];
 
+// Nombre d'indices propres aux scams
+export function scamOnlyCount(signals: ReadonlySet<Signal>): number {
+  return SCAM_ONLY.filter((signal) => signals.has(signal)).length;
+}
+
 // Deux indices différents, dont un propre aux scams
 export function isSuspicious(signals: ReadonlySet<Signal>): boolean {
-  return signals.size >= 2 && SCAM_ONLY.some((signal) => signals.has(signal));
+  return signals.size >= 2 && scamOnlyCount(signals) > 0;
 }

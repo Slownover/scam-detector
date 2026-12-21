@@ -4,7 +4,7 @@ import { CLEARLY_LEGIT, type LinearClassifierModel, scoreViews } from "./classif
 import { type Fingerprint, fingerprintsOf, fromHex, isKnown, toHex } from "./fingerprint.js";
 import { loadFrames } from "./frames.js";
 import { type ReadText, createReader } from "./ocr.js";
-import { type Signal, isSuspicious, signalsIn } from "./text-signals.js";
+import { type Signal, isSuspicious, scamOnlyCount, signalsIn } from "./text-signals.js";
 import {
   KNOWN_SCAMS_PATH,
   SCAM_THRESHOLD,
@@ -25,6 +25,12 @@ const READ_ABOVE = 0;
 // 208 scams de test, 10 restaient sinon en doubt, et aucune image normale ne
 // passe en scam
 const WITH_TEXT_THRESHOLD = 0.5;
+
+// Avec au moins deux indices propres aux scams, le texte pèse plus lourd :
+// 1 scam de plus sur 208 en test, et 2 sur 159 en validation croisée, sans
+// faire passer aucune image normale en scam
+const WITH_MANY_TEXT_THRESHOLD = 0.3;
+const MANY_SCAM_ONLY = 2;
 
 export type Level = "scam" | "doubt" | "legit";
 
@@ -115,7 +121,10 @@ export function decide(
   const looksScam = score > threshold;
   if (signals === null) return looksScam ? "scam" : "legit";
   const readsScam = isSuspicious(signals);
-  if (readsScam && score > Math.min(threshold, WITH_TEXT_THRESHOLD)) return "scam";
+  if (readsScam) {
+    const textThreshold = scamOnlyCount(signals) >= MANY_SCAM_ONLY ? WITH_MANY_TEXT_THRESHOLD : WITH_TEXT_THRESHOLD;
+    if (score > Math.min(threshold, textThreshold)) return "scam";
+  }
   return looksScam || readsScam ? "doubt" : "legit";
 }
 

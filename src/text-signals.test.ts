@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Signal, isSuspicious, signalsIn, signalsInLines } from "./text-signals.js";
+import { type Signal, isSuspicious, scamOnlyCount, signalsIn, signalsInLines } from "./text-signals.js";
 
 const cases: [line: string, expected: Signal[]][] = [
   ["Withdrawal Success!", ["withdrawal"]],
@@ -21,6 +21,10 @@ const cases: [line: string, expected: Signal[]][] = [
   ["I'm giving away $2,500 to everyone who registers", ["giveaway", "amount"]],
   // Le lecteur colle souvent les mots
   ["WithdrawalSuccess!", ["withdrawal"]],
+  ["Withdrawal submitted", ["withdrawal"]],
+  ["Withdraw funds", ["withdrawal"]],
+  ["Successful withdrawal", ["withdrawal"]],
+  ["Cashout (46.50 x)", ["withdrawal"]],
   ["Enterthepromocode", ["bonus"]],
   // Rien de suspect
   ["Something went wrong", []],
@@ -29,6 +33,7 @@ const cases: [line: string, expected: Signal[]][] = [
   ["4,99 €", []],
   ["The alphabet is better", []],
   ["Withdraw your application", []],
+  ["Manage or withdraw consent at any time", []],
   ["", []],
 ];
 
@@ -45,6 +50,8 @@ test("il faut deux indices, dont un propre aux scams", () => {
   // Une page normale sur les cryptomonnaies affiche aussi des montants
   assert.equal(isSuspicious(new Set(["crypto", "amount"])), false);
   assert.equal(isSuspicious(new Set()), false);
+  assert.equal(scamOnlyCount(new Set(["withdrawal", "bonus", "amount"])), 2);
+  assert.equal(scamOnlyCount(new Set(["crypto", "amount"])), 0);
 });
 
 test("signalsInLines réunit les indices de toutes les lignes lues", () => {
