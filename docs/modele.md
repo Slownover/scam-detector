@@ -7,13 +7,14 @@
 3. **Description** : chaque vue est réduite à 224 × 224 pixels, sans rien couper. DINOv2-small, un modèle de vision déjà entraîné, la résume en un vecteur de 384 nombres.
 4. **Apparence** : une régression logistique transforme chaque vecteur en score de 0 (normale) à 1 (scam). L'image prend le score de sa vue la plus suspecte.
 5. **Texte** : PP-OCRv6 lit les lignes de l'image, des plus grandes aux plus petites. La lecture s'arrête dès que les [indices](#les-indices-dans-le-texte) suffisent, ou après 40 lignes.
-6. **Réponse** : il faut deux preuves pour répondre `scam`, un texte suspect et une apparence au-dessus de 0,5. L'apparence seule ne donne que `doubt`, même très suspecte.
+6. **Réponse** : il faut deux preuves pour répondre `scam`, un texte suspect et une apparence suffisante : au-dessus de 0,5, ou au-dessus de 0,3 avec au moins deux indices propres aux scams. L'apparence seule ne donne que `doubt`, même très suspecte.
 
-| Apparence | Texte suspect | Texte normal |
-|---|---|---|
-| Au-dessus de 0,8 | `scam` | `doubt` |
-| Entre 0,5 et 0,8 | `scam` | `legit` |
-| 0,5 ou moins | `doubt` | `legit` |
+| Apparence | Texte normal | Texte suspect | Texte suspect, au moins deux indices propres aux scams |
+|---|---|---|---|
+| Au-dessus de 0,8 | `doubt` | `scam` | `scam` |
+| Au-dessus de 0,5 et jusqu'à 0,8 | `legit` | `scam` | `scam` |
+| Au-dessus de 0,3 et jusqu'à 0,5 | `legit` | `doubt` | `scam` |
+| 0,3 ou moins | `legit` | `doubt` | `doubt` |
 
 Seule la quatrième étape est entraînée ici. C'est pourquoi quelques centaines d'images suffisent et que le modèle final pèse moins de 10 Ko.
 
@@ -25,15 +26,15 @@ Le modèle juge l'apparence, pas le contenu. Presque tous les scams qu'il a appr
 
 | Images de test, au seuil 0,8 | Apparence seule | Apparence et texte |
 |---|---|---|
-| Scams ratés, c'est-à-dire `legit` (sur 208) | 23 | **3** |
-| Scams classés `scam` / `doubt` | 185 / 0 | 201 / 4 |
+| Scams ratés, c'est-à-dire `legit` (sur 208) | 23 | **2** |
+| Scams classés `scam` / `doubt` | 185 / 0 | 203 / 3 |
 | Images normales classées `scam` / `doubt` (sur 192) | 1 / 0 | 0 / 1 |
 | Images normales difficiles classées `scam` (sur 27) | 13 | **0** |
 | Images normales difficiles classées `doubt` (sur 27) | 0 | 13 |
 
-Mesures du 18 décembre 2026, sans les empreintes. Avec 3 scams ratés sur 208, le vrai taux est entre 0 et 4 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu. Les [nouveaux scams](donnees.md#les-images-de-test) mesurent ce cas.
+Mesures du 21 décembre 2026, sans les empreintes. Avec 2 scams ratés sur 208, le vrai taux est entre 0 et 3 %. Ces scams viennent de la même base que ceux qui ont servi à choisir les indices : un nouveau type d'arnaque sera moins bien reconnu. Les [nouveaux scams](donnees.md#les-images-de-test) mesurent ce cas.
 
-Avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondre `scam`. Quand il fallait 0,8, 10 de ces scams de test restaient en `doubt` (192 / 13), ainsi que 6 des 159 scams d'entraînement, notés par des modèles qui ne les avaient pas appris. Aucune image normale ne devient `scam` : les 7 images de `data/legit` dont le texte est suspect ont une apparence d'au plus 0,17.
+Avec un texte suspect, une apparence au-dessus de 0,5 suffit pour répondre `scam` ; avec au moins deux indices propres aux scams, 0,3 suffit. Quand il fallait 0,8, 10 de ces scams de test restaient en `doubt` (192 / 13), ainsi que 6 des 159 scams d'entraînement, notés par des modèles qui ne les avaient pas appris. Le seuil de 0,3 et les mots `withdraw` et `cashout` ajoutés aux indices en décembre 2026 font passer 2 scams de test de plus en `scam` (203 / 3 / 2), et 4 de plus sur 159 en validation croisée, sans changer les 192 images normales de test ni les 27 images difficiles. Aucune image normale ne devient `scam` : les 7 images de `data/legit` dont le texte est suspect ont une apparence d'au plus 0,17.
 
 Placés dans une fausse capture de téléphone, les mêmes scams sont ratés 11 fois par l'apparence seule. Leur texte, plus petit, est moins bien lu : avec le modèle précédent, 35 n'étaient classés que `doubt`. Cette mesure n'a pas été refaite.
 
@@ -51,7 +52,7 @@ Le texte est suspect s'il contient **deux indices différents, dont un propre au
 | `crypto` | Cryptomonnaie | Non |
 | `celebrity` | Célébrité souvent imitée | Non |
 
-Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte. Sur les 494 images de `data/legit`, 7 le sont. Les mots cherchés sont dans [src/text-signals.ts](../src/text-signals.ts) : complète-les quand un scam passe au travers.
+Une page normale sur les cryptomonnaies, avec des prix, n'est donc pas suspecte. Sur les 494 images de `data/legit`, 7 le sont. `withdraw`, `withdrawal` et `cashout` comptent comme `withdrawal`, sauf dans `withdraw consent` et `withdraw your application`. Les mots cherchés sont dans [src/text-signals.ts](../src/text-signals.ts) : complète-les quand un scam passe au travers.
 
 ## Choisir le seuil
 
