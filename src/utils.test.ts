@@ -4,7 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { isImageFile, loadModel, normalize } from "./utils.js";
+import {
+  isImageFile,
+  loadModel,
+  normalize,
+  threadLimit,
+} from "./utils.js";
 
 test("isImageFile accepte les formats gérés, quelle que soit la casse", () => {
   assert.equal(isImageFile("a.PNG"), true);
@@ -41,4 +46,9 @@ test("loadModel refuse un modèle absent ou abîmé", (t) => {
   ]) {
     assert.throws(() => load(damaged), /abîmé/);
   }
+});
+
+test("le nombre de fils n'est fixé que si les cœurs sont limités", () => {
+  assert.deepEqual(threadLimit(2, 40), { intraOpNumThreads: 2 });
+  assert.deepEqual(threadLimit(4, 4), {});
 });

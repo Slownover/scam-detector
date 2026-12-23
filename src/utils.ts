@@ -52,10 +52,17 @@ export function writeSafely(file: string, value: unknown): void {
   fs.renameSync(`${file}.part`, file);
 }
 
+// Dans un conteneur limité à quelques cœurs, onnxruntime vise tous ceux de la
+// machine et remplit la console d'erreurs. Ailleurs, son propre choix est gardé.
+export function threadLimit(available: number, total: number): { intraOpNumThreads?: number } {
+  return available < total ? { intraOpNumThreads: available } : {};
+}
+
 // Par défaut, les cœurs restent occupés à 100 % entre deux calculs. Avec trois
 // modèles, chacun ralentit les autres : 5,2 s par image au lieu de 1,6 (N100).
 export const SESSION_OPTIONS = {
   extra: { session: { intra_op: { allow_spinning: "0" } } },
+  ...threadLimit(os.availableParallelism(), os.cpus().length),
 };
 
 // Sans pipeline(), qui cherche la dernière version du modèle sur Internet à
