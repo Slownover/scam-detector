@@ -18,6 +18,12 @@ Si pnpm affiche `ERR_PNPM_IGNORED_BUILDS`, le module est quand même installé e
 pnpm approve-builds protobufjs '!onnxruntime-node'
 ```
 
+Avec npm 12 ou plus récent :
+
+```sh
+npm install --ignore-scripts --allow-remote=root <lien du fichier .tgz>
+```
+
 Le script d'`onnxruntime-node` est refusé parce qu'il ne sert qu'à télécharger, sous Linux, des fichiers pour carte graphique dont le module n'a pas besoin.
 
 ```ts
@@ -58,7 +64,9 @@ Les modèles (DINOv2 pour l'apparence, PP-OCRv6 pour le texte) pèsent 30 Mo et 
 
 ## Dans un autre langage
 
-Télécharge le projet, puis lance le serveur :
+Sur un panel Pterodactyl, il suffit de déposer une archive : suis [ce guide](docs/pterodactyl.md).
+
+Ailleurs, télécharge le projet, puis lance le serveur :
 
 ```sh
 pnpm install
@@ -79,12 +87,20 @@ curl --data-binary @image.png http://127.0.0.1:3000/check
 |---|---|
 | 200 | Image analysée |
 | 400 | Adresse invalide, image manquante ou illisible |
+| 401 | Clé manquante ou fausse |
 | 413 | Plus de 25 Mo |
 | 503 | Plus de 20 images en attente : réessaie plus tard |
 
-`GET /health` répond 200 quand le serveur est prêt. Les variables d'environnement `PORT`, `HOST` et `CACHE_DIR` changent le port, l'adresse d'écoute et le dossier des modèles.
+`GET /health` répond 200 quand le serveur est prêt. Ces variables d'environnement le règlent :
 
-Le serveur n'a pas de mot de passe. Par défaut, seule ta machine peut l'appeler : ne l'expose pas sur Internet.
+| Variable | Effet | Par défaut |
+|---|---|---|
+| `PORT` | Port d'écoute | `SERVER_PORT` (donné par Pterodactyl), sinon `3000` |
+| `HOST` | Adresse d'écoute | `127.0.0.1` : seule ta machine peut l'appeler |
+| `API_KEY` | Clé demandée par `/check`, dans l'en-tête `Authorization: Bearer <clé>` | Aucune |
+| `CACHE_DIR` | Dossier des modèles | `.cache/scam-detector` dans ton dossier personnel |
+
+`API_KEY` est obligatoire dès que `HOST` n'est pas une adresse locale : sans elle, le serveur refuse de démarrer. C'est aussi le cas dans un conteneur avec `HOST=0.0.0.0`.
 
 ## Dans ton navigateur
 
@@ -146,6 +162,7 @@ Les nouvelles images servent au prochain `pnpm train`. Les règles complètes so
 
 ## Documentation
 
+- [Pterodactyl](docs/pterodactyl.md) : installation du serveur, clé, mise à jour
 - [L'extension](docs/extension.md) : installation, utilisation, vie privée
 - [Les données](docs/donnees.md) : dossiers, inbox, base communautaire
 - [Le modèle](docs/modele.md) : fonctionnement, entraînement, résultats et limites
