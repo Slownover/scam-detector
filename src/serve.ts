@@ -1,9 +1,17 @@
 import { createDetector } from "./detector.js";
 import { createServer } from "./server.js";
+import { readSettings } from "./settings.js";
 
-const { HOST = "127.0.0.1", PORT = "3000", CACHE_DIR } = process.env;
+// Avant les modèles : un mauvais réglage doit se voir tout de suite
+const { host, port, apiKey, cacheDir } = readSettings(process.env);
 
-const detector = await createDetector(CACHE_DIR ? { cacheDir: CACHE_DIR } : {});
-createServer(detector).listen(Number(PORT), HOST, () => {
-  console.log(`Écoute sur http://${HOST}:${PORT}`);
+// Dans un conteneur, Node ignore ces signaux si personne ne les écoute, et le
+// bouton d'arrêt du panel resterait sans effet
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => process.exit(0));
+}
+
+const detector = await createDetector(cacheDir === undefined ? {} : { cacheDir });
+createServer(detector, apiKey === undefined ? {} : { apiKey }).listen(port, host, () => {
+  console.log(`Écoute sur http://${host.includes(":") ? `[${host}]` : host}:${port}`);
 });

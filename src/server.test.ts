@@ -111,3 +111,34 @@ test("une adresse invalide donne 400 sans arrêter le serveur", async (t) => {
   assert.equal(status, 400);
   assert.equal((await fetch(`${url}/health`)).status, 200);
 });
+
+test("avec une clé, /check la demande et /health reste ouvert", async (t) => {
+  let checked = 0;
+  const url = await start(
+    t,
+    async () => {
+      checked++;
+      return verdict;
+    },
+    { apiKey: "secret" },
+  );
+  const send = (authorization?: string) =>
+    fetch(`${url}/check`, {
+      method: "POST",
+      body: "x",
+      headers: authorization === undefined ? {} : { authorization },
+    });
+  const wrong = [undefined, "", "Bearer", "Bearer autre", "Basic secret"];
+  for (const value of wrong) assert.equal((await send(value)).status, 401, value);
+  assert.equal(checked, 0);
+  assert.equal((await fetch(`${url}/health`)).status, 200);
+});
+
+test("la bonne clé est acceptée, quelle que soit la casse de Bearer", async (t) => {
+  const url = await start(t, async () => verdict, { apiKey: "secret" });
+  for (const scheme of ["Bearer", "bearer"]) {
+    const headers = { authorization: `${scheme} secret` };
+    const response = await fetch(`${url}/check`, { method: "POST", body: "x", headers });
+    assert.equal(response.status, 200);
+  }
+});

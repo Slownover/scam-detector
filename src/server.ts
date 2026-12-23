@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "crypto";
 import http from "http";
 
 import { type Detector, UnreadableImageError, type Verdict } from "./detector.js";
@@ -5,6 +6,15 @@ import { type Detector, UnreadableImageError, type Verdict } from "./detector.js
 export interface ServerLimits {
   maxBytes?: number;
   maxWaiting?: number; // images acceptées en même temps, analyse en cours comprise
+  apiKey?: string; // demandée par /check. Absente : tout le monde peut l'appeler
+}
+
+const digest = (text: string) => createHash("sha256").update(text).digest();
+
+// Comparaison à durée constante : le temps de réponse n'aide pas à deviner la clé
+function isAuthorized(header: string | undefined, apiKey: string): boolean {
+  const key = /^Bearer +(.+)$/i.exec(header ?? "")?.[1];
+  return key !== undefined && timingSafeEqual(digest(key), digest(apiKey));
 }
 
 // Corps de la requête, ou null s'il dépasse la limite
@@ -26,7 +36,7 @@ async function readBody(
 
 export function createServer(
   detector: Detector,
-  { maxBytes = 25_000_000, maxWaiting = 20 }: ServerLimits = {},
+  { maxBytes = 25_000_000, maxWaiting = 20, apiKey }: ServerLimits = {},
 ): http.Server {
   let waiting = 0;
   let queue: Promise<unknown> = Promise.resolve();
@@ -47,6 +57,9 @@ export function createServer(
     if (pathname === "/health") return [200, { status: "ok" }];
     if (pathname !== "/check") return [404, { error: "Adresse inconnue" }];
     if (request.method !== "POST") return [405, { error: "Utilise POST" }];
+    if (apiKey !== undefined && !isAuthorized(request.headers.authorization, apiKey)) {
+      return [401, { error: "Clé manquante ou fausse" }];
+    }
     if (waiting >= maxWaiting) return [503, { error: "Trop d'images en attente" }];
 
     waiting++;
